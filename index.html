@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ape Baseplate VR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: playful jungle-gym, chunky and friendly.
+IDEA: a toy playground baseplate you knuckle-walk across.
+PICTURE: the live 3D scene fills the screen; the gorilla hands sit in front of you.
+COLOUR and TYPE: leaf green ground, sky blue, banana-yellow accent; Lilita One + Nunito.
+LAYOUT: full-bleed canvas, one card bottom-left with how-to, VR button bottom-centre.
+*/
+:root{color-scheme:light dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#7ec8f0;font:16px/1.5 Nunito,system-ui,sans-serif}
+canvas{display:block}
+.card{position:fixed;left:16px;bottom:16px;max-width:min(380px,calc(100vw - 32px));background:#1d3b1f;color:#f3f7e8;padding:18px 20px;border-radius:18px;box-shadow:0 8px 0 #10240f}
+.card h1{font:400 32px/1.05 'Lilita One',sans-serif;margin:0 0 8px;color:#ffd84a}
+.card p{margin:0 0 6px;font-size:15px}
+.card kbd{background:#2f5a32;border-radius:6px;padding:1px 6px;font:800 13px Nunito,sans-serif}
+#status{font-size:13px;opacity:.8;margin-top:8px}
+@media(max-width:600px){.card{bottom:auto;top:12px}.card h1{font-size:26px}}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Ape Baseplate</h1>
+  <p>In VR: push your hands against the ground and sweep them back to move. Fling your arms down and release to jump.</p>
+  <p>On desktop: drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Space</kbd> to hop.</p>
+  <div id="status">Loading 3D engine…</div>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+{
+const statusEl = document.getElementById('status');
+
+// ---------- Tuning ----------
+const GROUND_Y = 0;          // top surface of the baseplate
+const HAND_R = 0.07;         // hand collision radius (m)
+const PLATE = 60;            // baseplate size (m)
+const GRAVITY = -9.8;
+const JUMP_MULT = 1.15;      // velocity multiplier when you let go
+const MAX_SPEED = 6.5;       // m/s cap on fling speed
+const MAX_ARM = 1.0;         // hand can't stretch further than this from head
+
+// ---------- Renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x7ec8f0);
+scene.fog = new THREE.Fog(0x7ec8f0, 30, 90);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 200);
+const rig = new THREE.Group();           // the player; moved by locomotion
+rig.add(camera);
+scene.add(rig);
+camera.position.set(0, 1.4, 0);          // desktop default head height
+
+scene.add(new THREE.HemisphereLight(0xdff3ff, 0x3a6b2a, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(12, 20, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 });
+scene.add(sun);
+
+// ---------- Baseplate (studded-look grid texture drawn on a canvas) ----------
+function plateTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4caf3f'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#3f9634'; g.lineWidth = 4; g.strokeRect(0, 0, 128, 128);
+  g.fillStyle = '#58bf4a'; g.beginPath(); g.arc(64, 64, 26, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#6fd261'; g.beginPath(); g.arc(58, 58, 12, 0, Math.PI * 2); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(PLATE, PLATE);
+  t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const plate = new THREE.Mesh(
+  new THREE.BoxGeometry(PLATE, 1, PLATE),
+  new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.9 })
+);
+plate.position.y = GROUND_Y - 0.5;
+plate.receiveShadow = true;
+scene.add(plate);
+
+// spawn marker so you know where you started
+const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.04, 40),
+  new THREE.MeshStandardMaterial({ color: 0xffd84a }));
+pad.position.y = 0.02; pad.receiveShadow = true; scene.add(pad);
+
+// ---------- Gorilla hands + arms ----------
+const fur = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
+const skin = new THREE.MeshStandardMaterial({ color: 0x4a3c36, roughness: 0.8 });
+function makeHand(side) {
+  const h = new THREE.Group();
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(HAND_R, 20, 16), skin);
+  palm.scale.set(1.15, 0.75, 1.3);
+  h.add(palm);
+  for (let i = 0; i < 4; i++) {           // knuckles
+    const k = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), skin);
+    k.position.set((i - 1.5) * 0.03, -0.02, -0.075);
+    h.add(k);
+  }
+  const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), skin);
+  thumb.position.set(side * 0.07, 0, -0.02); h.add(thumb);
+  h.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  scene.add(h);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1, 12), fur);
+  arm.castShadow = true; scene.add(arm);
+  return { side, mesh: h, arm, grounded: false, anchor: new THREE.Vector3(),
+           target: new THREE.Vector3(), ctrl: null };
+}
+const hands = [makeHand(-1), makeHand(1)];
+
+// chunky body under the head (seen when looking down)
+const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 18), fur);
+body.scale.set(1, 1.15, 0.85); body.castShadow = true; scene.add(body);
+
+// ---------- XR controllers ----------
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i);
+  c.addEventListener('connected', e => {
+    const hand = e.data.handedness === 'left' ? hands[0] : hands[1];
+    hand.ctrl = c;
+  });
+  c.addEventListener('disconnected', () => hands.forEach(h => { if (h.ctrl === c) h.ctrl = null; }));
+  rig.add(c);
+}
+document.body.appendChild(VRButton.createButton(renderer));
+statusEl.textContent = navigator.xr ? 'WebXR found. Put on your headset and press Enter VR.' : 'No WebXR here: desktop preview mode.';
+
+// ---------- Desktop preview controls ----------
+const keys = {}; let yaw = 0, pitch = -0.25, dragging = false;
+addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keyup', e => keys[e.code] = false);
+renderer.domElement.addEventListener('pointerdown', () => dragging = true);
+addEventListener('pointerup', () => dragging = false);
+addEventListener('pointermove', e => {
+  if (!dragging) return;
+  yaw -= e.movementX * 0.005;
+  pitch = Math.max(-1.3, Math.min(1.3, pitch - e.movementY * 0.005));
+});
+
+// ---------- Locomotion state ----------
+const vel = new THREE.Vector3();
+const history = [];                       // recent rig velocities while grounded
+const tmp = new THREE.Vector3(), head = new THREE.Vector3(), prevRig = new THREE.Vector3();
+let walkPhase = 0;
+
+function respawn() { rig.position.set(0, 0, 0); vel.set(0, 0, 0); hands.forEach(h => h.grounded = false); }
+
+function handTargetWorld(h, out, dt) {
+  if (h.ctrl && renderer.xr.isPresenting) {
+    h.ctrl.getWorldPosition(out);
+  } else {
+    // desktop: fake knuckle-walk swing in front of the camera
+    const fwd = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD;
+    const ph = walkPhase + (h.side > 0 ? Math.PI : 0);
+    const swing = fwd ? Math.sin(ph) * 0.25 : 0;
+    const lift = fwd ? Math.max(0, Math.cos(ph)) * 0.25 : 0.15;
+    tmp.set(h.side * 0.32, -1.0 + lift, -0.35 - swing).applyEuler(new THREE.Euler(0, yaw, 0));
+    camera.getWorldPosition(out); out.add(tmp);
+  }
+  return out;
+}
+
+function step(dt) {
+  camera.getWorldPosition(head);
+  prevRig.copy(rig.position);
+  const push = new THREE.Vector3(); let contacts = 0;
+
+  if (!renderer.xr.isPresenting) {
+    // desktop movement
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    const dir = new THREE.Vector3((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), 0, (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0));
+    if (dir.lengthSq()) { dir.normalize().applyEuler(new THREE.Euler(0, yaw, 0)); walkPhase += dt * 8; }
+    rig.position.addScaledVector(dir, 3 * dt);
+    if (keys.Space && rig.position.y <= GROUND_Y + 0.001) vel.y = 4;
+  }
+
+  for (const h of hands) {
+    handTargetWorld(h, h.target, dt);
+    // keep the hand within arm's reach of the head
+    tmp.subVectors(h.target, head);
+    if (tmp.length() > MAX_ARM) h.target.copy(head).addScaledVector(tmp.normalize(), MAX_ARM);
+
+    if (!renderer.xr.isPresenting) { h.grounded = false; continue; }
+
+    const floor = GROUND_Y + HAND_R;
+    if (!h.grounded && h.target.y < floor) {
+      h.grounded = true;
+      h.anchor.set(h.target.x, floor, h.target.z);  // hand sticks where it touched
+    }
+    if (h.grounded) {
+      // lifting the hand away (or stretching too far) releases the grip
+      if (h.target.y > floor + 0.01 || h.target.distanceTo(h.anchor) > 0.6) { h.grounded = false; continue; }
+      push.add(tmp.subVectors(h.anchor, h.target)); // move body opposite to the hand
+      contacts++;
+    }
+  }
+
+  if (contacts) {
+    push.divideScalar(contacts);
+    rig.position.add(push);
+    vel.set(0, 0, 0);
+    history.push(push.clone().divideScalar(dt)); if (history.length > 6) history.shift();
+  } else {
+    if (history.length) {                     // just let go: fling!
+      const v = history.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(history.length);
+      vel.copy(v.multiplyScalar(JUMP_MULT)).clampLength(0, MAX_SPEED);
+      history.length = 0;
+    }
+    vel.y += GRAVITY * dt;
+    rig.position.addScaledVector(vel, dt);
+  }
+
+  // body rests on the plate when off the edge check fails
+  const onPlate = Math.abs(rig.position.x) < PLATE / 2 && Math.abs(rig.position.z) < PLATE / 2;
+  if (onPlate && rig.position.y < GROUND_Y) {
+    rig.position.y = GROUND_Y;
+    if (vel.y < 0) vel.y = 0;
+    vel.x *= Math.pow(0.02, dt); vel.z *= Math.pow(0.02, dt); // ground friction
+  }
+  if (rig.position.y < -25) respawn();      // fell off the edge
+
+  // ---------- visuals ----------
+  camera.getWorldPosition(head);
+  for (const h of hands) {
+    const p = h.grounded ? h.anchor : h.target;
+    h.mesh.position.copy(p);
+    if (h.ctrl && renderer.xr.isPresenting) h.ctrl.getWorldQuaternion(h.mesh.quaternion);
+    else h.mesh.rotation.set(0, yaw, 0);
+    const shoulder = tmp.set(h.side * 0.22, -0.3, 0.05).applyQuaternion(yawOnly()).add(head);
+    const len = shoulder.distanceTo(p);
+    h.arm.position.copy(shoulder).lerp(p, 0.5);
+    h.arm.scale.set(1, len, 1);
+    h.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().sub(shoulder).normalize());
+  }
+  body.position.copy(head).add(new THREE.Vector3(0, -0.6, 0.12).applyQuaternion(yawOnly()));
+  body.quaternion.copy(yawOnly());
+}
+
+const yq = new THREE.Quaternion(), ye = new THREE.Euler();
+function yawOnly() {
+  camera.getWorldQuaternion(yq);
+  ye.setFromQuaternion(yq, 'YXZ'); ye.x = 0; ye.z = 0;
+  return yq.setFromEuler(ye);
+}
+
+renderer.xr.addEventListener('sessionstart', () => { camera.position.set(0, 0, 0); respawn(); });
+renderer.xr.addEventListener('sessionend', () => { camera.position.set(0, 1.4, 0); respawn(); });
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 1 / 30);
+  step(dt);
+  renderer.render(scene, camera);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+}
+</script>
+</body>
+</html>
