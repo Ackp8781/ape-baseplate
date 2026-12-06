@@ -119,30 +119,30 @@ const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.04, 40),
 pad.position.y = 0.02; pad.receiveShadow = true; scene.add(pad);
 
 // ---------- Gorilla hands + arms ----------
-// low-poly, flat-shaded look; colours are player-customisable
+// smooth-shaded look; colours are player-customisable
 const COLORS = { fur: '#3b2f2a', face: '#c9a57f' };
 try { Object.assign(COLORS, JSON.parse(localStorage.getItem('apeColors') || '{}')); } catch (e) {}
-const fur = new THREE.MeshStandardMaterial({ color: COLORS.fur, roughness: 1, flatShading: true });
-const skin = new THREE.MeshStandardMaterial({ color: COLORS.face, roughness: 0.85, flatShading: true });
-const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a1212, roughness: 0.9, flatShading: true });
+const fur = new THREE.MeshStandardMaterial({ color: COLORS.fur, roughness: 1, flatShading: false });
+const skin = new THREE.MeshStandardMaterial({ color: COLORS.face, roughness: 0.85, flatShading: false });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a1212, roughness: 0.9, flatShading: false });
 function makeHand(side) {
   const h = new THREE.Group();
-  const back = new THREE.Mesh(new THREE.IcosahedronGeometry(HAND_R, 1), fur);
+  const back = new THREE.Mesh(new THREE.IcosahedronGeometry(HAND_R, 3), fur);
   back.scale.set(1.15, 0.8, 1.3); back.position.y = 0.012;
   h.add(back);
-  const palm = new THREE.Mesh(new THREE.IcosahedronGeometry(HAND_R * 0.9, 1), skin);
+  const palm = new THREE.Mesh(new THREE.IcosahedronGeometry(HAND_R * 0.9, 3), skin);
   palm.scale.set(1.1, 0.55, 1.2); palm.position.y = -0.012;
   h.add(palm);
   for (let i = 0; i < 4; i++) {           // knuckles
-    const k = new THREE.Mesh(new THREE.IcosahedronGeometry(0.026, 0), skin);
+    const k = new THREE.Mesh(new THREE.IcosahedronGeometry(0.026, 3), skin);
     k.position.set((i - 1.5) * 0.032, -0.015, -0.08);
     h.add(k);
   }
-  const thumb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.024, 0), skin);
+  const thumb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.024, 3), skin);
   thumb.position.set(side * 0.075, -0.005, -0.02); h.add(thumb);
   h.traverse(o => { if (o.isMesh) o.castShadow = true; });
   scene.add(h);
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 1, 6), fur);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 1, 16), fur);
   arm.castShadow = true; scene.add(arm);
   return { side, mesh: h, arm, grounded: false, anchor: new THREE.Vector3(),
            target: new THREE.Vector3(), ctrl: null };
@@ -152,11 +152,11 @@ const hands = [makeHand(-1), makeHand(1)];
 // chunky body under the head (seen when looking down)
 const body = new THREE.Group();
 {
-  const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), fur);
+  const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 3), fur);
   torso.scale.set(1.15, 1.2, 0.9); body.add(torso);
-  const chest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), skin);
+  const chest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 3), skin);
   chest.scale.set(1.1, 1, 0.45); chest.position.set(0, 0.04, -0.2); body.add(chest);
-  const shoulders = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), fur);
+  const shoulders = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 3), fur);
   shoulders.scale.set(2, 0.7, 1.1); shoulders.position.y = 0.22; body.add(shoulders);
   body.traverse(o => { if (o.isMesh) o.castShadow = true; });
 }
@@ -166,34 +166,32 @@ scene.add(body);
 const headMesh = new THREE.Group();
 const face = { eyes: [], lids: [] };
 {
-  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 1), fur);
+  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 3), fur);
   skull.scale.set(1, 0.95, 1); headMesh.add(skull);
-  const crest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 0), fur);
+  const crest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 3), fur);
   crest.scale.set(1.2, 0.8, 1.4); crest.position.set(0, 0.12, 0.02); headMesh.add(crest);
-  const plate = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 1), skin);
+  const plate = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 3), skin);
   plate.scale.set(1.05, 0.95, 0.5); plate.position.set(0, -0.015, -0.115); headMesh.add(plate);
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.07), fur);
-  brow.rotation.x = -0.25; brow.position.set(0, 0.055, -0.15); headMesh.add(brow);
-  const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.025, 0), darkMat);
+  const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.025, 3), darkMat);
   nose.scale.set(1.6, 0.7, 0.8); nose.position.set(0, -0.025, -0.175); headMesh.add(nose);
   // mouth: dark opening that stretches open, plus a jaw that drops
   face.mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.02), darkMat);
   face.mouth.position.set(0, -0.075, -0.168); headMesh.add(face.mouth);
-  face.jaw = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06, 0), skin);
+  face.jaw = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06, 3), skin);
   face.jaw.scale.set(1.5, 0.55, 0.9); face.jaw.position.set(0, -0.1, -0.14); headMesh.add(face.jaw);
-  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.4, flatShading: true });
-  const eyeB = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, flatShading: true });
+  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.4, flatShading: false });
+  const eyeB = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, flatShading: false });
   const lidGeo = new THREE.BoxGeometry(0.062, 0.058, 0.03); lidGeo.translate(0, -0.029, 0); // pivot at top edge
   for (const s of [-1, 1]) {
     const eye = new THREE.Group(); eye.position.set(s * 0.05, 0.015, -0.162);
-    eye.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.027, 1), eyeW));
-    const pupil = new THREE.Mesh(new THREE.IcosahedronGeometry(0.013, 0), eyeB);
+    eye.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.027, 3), eyeW));
+    const pupil = new THREE.Mesh(new THREE.IcosahedronGeometry(0.013, 3), eyeB);
     pupil.position.z = -0.022; eye.add(pupil);
     headMesh.add(eye); face.eyes.push(eye);
     const lid = new THREE.Mesh(lidGeo, fur);
     lid.position.set(s * 0.05, 0.045, -0.172); lid.scale.y = 0.01;
     headMesh.add(lid); face.lids.push(lid);
-    const ear = new THREE.Mesh(new THREE.IcosahedronGeometry(0.04, 0), skin);
+    const ear = new THREE.Mesh(new THREE.IcosahedronGeometry(0.04, 3), skin);
     ear.scale.set(0.45, 1, 0.9); ear.position.set(s * 0.155, 0, 0.01); headMesh.add(ear);
   }
   headMesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -247,7 +245,7 @@ headMesh.visible = false;
 scene.add(headMesh);
 
 // neck: thick fur column joining the head to the torso; like the head, only seen in the mirror
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 1, 8), fur);
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 1, 16), fur);
 neck.castShadow = true; neck.visible = false;
 scene.add(neck);
 const NECK_TOP = new THREE.Vector3(0, -0.08, 0.03);    // under the skull, in head space
