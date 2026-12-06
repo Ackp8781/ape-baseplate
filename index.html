@@ -22,22 +22,23 @@ canvas{display:block}
 .card h1{font:400 32px/1.05 'Lilita One',sans-serif;margin:0 0 8px;color:#ffd84a}
 .card p{margin:0 0 6px;font-size:15px}
 .card kbd{background:#2f5a32;border-radius:6px;padding:1px 6px;font:800 13px Nunito,sans-serif}
+.card a{color:#ffd84a;font-weight:800}
 #status{font-size:13px;opacity:.8;margin-top:8px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .row label{display:flex;align-items:center;gap:6px;font-size:14px}
 .row input[type=color]{width:44px;height:44px;border:0;padding:0;background:none;cursor:pointer}
 .row input[type=checkbox]{width:22px;height:22px;accent-color:#ffd84a;cursor:pointer}
 #mic{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#ffd84a;color:#1d3b1f;font:800 15px Nunito,sans-serif;cursor:pointer}
-#mic:focus-visible,.row input:focus-visible{outline:3px solid #ffd84a;outline-offset:2px}
+#mic:focus-visible,.row input:focus-visible,.card a:focus-visible{outline:3px solid #ffd84a;outline-offset:2px}
 @media(max-width:600px){.card{bottom:auto;top:12px}.card h1{font-size:26px}}
 </style>
 </head>
 <body>
 <div class="card">
   <h1>Ape Baseplate</h1>
-  <p>In VR: push your hands against the ground and sweep them back to move. Fling your arms down and release to jump.</p>
-  <p>On desktop: drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Space</kbd> to hop, hold <kbd>T</kbd> to talk.</p>
-  <p>Turn the mic on before entering VR so your gorilla's mouth moves when you talk. Check it in the mirror.</p>
+  <p>In VR: push your hands against the ground and sweep them back to move. Fling your arms down and release to jump. Squeeze grip and trigger to make a fist. Stand up straight when you enter; click a thumbstick to measure your height again.</p>
+  <p>On desktop: drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Space</kbd> to hop, hold <kbd>T</kbd> to talk, hold <kbd>G</kbd> to open your hands.</p>
+  <p>Turn the mic on before entering VR so your monkey's mouth moves when you talk. Check it in the mirror, or <a href="viewer.html">see the model up close</a>.</p>
   <div class="row">
     <button id="mic" type="button" aria-pressed="false">Turn mic on</button>
     <label>Fur <input id="furColor" type="color" value="#6e4a52"></label>
@@ -53,6 +54,7 @@ canvas{display:block}
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { loadMonkey } from './rig.js';
 {
 const statusEl = document.getElementById('status');
 const micBtn = document.getElementById('mic');
@@ -82,9 +84,13 @@ scene.fog = new THREE.Fog(0x7ec8f0, 30, 90);
 
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 200);
 const rig = new THREE.Group();           // the player; moved by locomotion
-rig.add(camera);
+const tracked = new THREE.Group();       // your head and controllers; in VR it shifts so your eyes sit at the monkey's eye height
+rig.add(tracked);
+tracked.add(camera);
 scene.add(rig);
-camera.position.set(0, 1.4, 0);          // desktop default head height
+let deskEye = 1.1;                       // the monkey's eye height when its fists rest on the ground; set from the model
+camera.position.set(0, deskEye, 0);      // desktop head height
+let calibrate = false;                   // VR: measure your real eye height on the next frame
 
 scene.add(new THREE.HemisphereLight(0xdff3ff, 0x3a6b2a, 1.1));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -120,91 +126,44 @@ const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.04, 40),
   new THREE.MeshStandardMaterial({ color: 0xffd84a }));
 pad.position.y = 0.02; pad.receiveShadow = true; scene.add(pad);
 
-// ---------- Gorilla hands + arms ----------
+// ---------- Player: the survivor monkey (models/monkey.glb, rigged; posing lives in rig.js) ----------
 // Built from the user's survivor sketch: legless, hunched, long heavy arms, faceted fur.
 // Face: eyes set in the fur with a light snout around nose and mouth; chest is plain fur.
 const COLORS = { fur: '#6e4a52', face: '#d8cdc8', smooth: false };
 try { Object.assign(COLORS, JSON.parse(localStorage.getItem('monkeyColors') || '{}')); } catch (e) {}
-const fur = new THREE.MeshStandardMaterial({ color: COLORS.fur, roughness: 1, flatShading: !COLORS.smooth });
-const skin = new THREE.MeshStandardMaterial({ color: COLORS.face, roughness: 0.9, flatShading: !COLORS.smooth });
-const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c1416, roughness: 0.9 });
-const ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
 function makeHand(side) {
-  const h = new THREE.Group();
-  // big furry fist, knuckles down
-  const fist = new THREE.Mesh(ico(0.085), fur);
-  fist.scale.set(1.1, 0.85, 1.25); h.add(fist);
-  for (let i = 0; i < 4; i++) {
-    const k = new THREE.Mesh(ico(0.03), fur);
-    k.position.set((i - 1.5) * 0.038, -0.025, -0.085); h.add(k);
-  }
-  const thumb = new THREE.Mesh(ico(0.032), fur);
-  thumb.scale.set(1, 0.8, 1.3); thumb.position.set(side * 0.085, -0.01, -0.03); h.add(thumb);
-  h.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  scene.add(h);
-  // long heavy arm: forearm end thicker than the shoulder end
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.1, 1, 7), fur);
-  arm.castShadow = true; scene.add(arm);
-  return { side, mesh: h, arm, grounded: false, anchor: new THREE.Vector3(),
-           target: new THREE.Vector3(), ctrl: null };
+  return { side, key: side < 0 ? 'L' : 'R', grounded: false, anchor: new THREE.Vector3(),
+           target: new THREE.Vector3(), ray: null, grip: null, source: null };
 }
 const hands = [makeHand(-1), makeHand(1)];
 
-// hunched, legless body with broad shoulders (seen when looking down)
-const body = new THREE.Group();
-{
-  const torso = new THREE.Mesh(ico(0.32), fur);
-  torso.scale.set(1.2, 1.15, 1.0); torso.rotation.x = 0.25; body.add(torso);
-  const shoulders = new THREE.Mesh(ico(0.2), fur);
-  shoulders.scale.set(2.3, 0.85, 1.2); shoulders.position.y = 0.2; body.add(shoulders);
-  const hump = new THREE.Mesh(ico(0.2), fur);
-  hump.scale.set(1.3, 0.9, 1); hump.position.set(0, 0.17, 0.12); body.add(hump);
-  body.traverse(o => { if (o.isMesh) o.castShadow = true; });
-}
-scene.add(body);
-
-// gorilla head: hidden from your own eyes, shown only in the mirror
-const headMesh = new THREE.Group();
-const face = { eyes: [], lids: [] };
-{
-  const skull = new THREE.Mesh(ico(0.16), fur);
-  skull.scale.set(0.95, 1.08, 1); headMesh.add(skull);
-  const crown = new THREE.Mesh(ico(0.09), fur);
-  crown.scale.set(1, 1, 1.2); crown.position.set(0, 0.1, 0.01); headMesh.add(crown);
-  // light snout around the nose and mouth only
-  const snout = new THREE.Mesh(ico(0.08), skin);
-  snout.scale.set(1.1, 0.85, 0.8); snout.position.set(0, -0.07, -0.12); headMesh.add(snout);
-  for (const s of [-1, 1]) {
-    const nostril = new THREE.Mesh(ico(0.007, 0), darkMat);
-    nostril.position.set(s * 0.013, -0.045, -0.183); headMesh.add(nostril);
+let monkey = null;
+const handTurn = {};   // turns the controller's pose into the monkey's hand pose, per side
+statusEl.textContent = 'Loading your monkey…';
+loadMonkey('models/monkey.glb').then(m => {
+  monkey = m;
+  m.setColors(COLORS.fur, COLORS.face);
+  m.setSmooth(COLORS.smooth);
+  m.showHead(false);   // your own head stays out of your eyes; the mirror shows it
+  // a controller's ray points along your fist with its top at your thumb, so turn the
+  // palm-down rest hand a quarter turn: palm faces in, like your real hand on the controller
+  for (const h of hands) {
+    handTurn[h.key] = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -h.side * Math.PI / 2)
+      .multiply(m.arms[h.key].handQ);
   }
-  // mouth: dark opening that stretches open, plus a jaw that drops
-  face.mouth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.02), darkMat);
-  face.mouth.position.set(0, -0.09, -0.18); headMesh.add(face.mouth);
-  face.jaw = new THREE.Mesh(ico(0.05), skin);
-  face.jaw.scale.set(1.3, 0.55, 0.9); face.jaw.position.set(0, -0.115, -0.13); headMesh.add(face.jaw);
-  // eyes sit in the fur: white with a dark pupil
-  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf4efe8, roughness: 0.4 });
-  const lidGeo = new THREE.BoxGeometry(0.056, 0.05, 0.03); lidGeo.translate(0, -0.025, 0); // pivot at top edge
-  for (const s of [-1, 1]) {
-    const eye = new THREE.Group(); eye.position.set(s * 0.05, 0.025, -0.145);
-    eye.add(new THREE.Mesh(ico(0.022, 2), eyeW));
-    const pupil = new THREE.Mesh(ico(0.012, 2), darkMat);
-    pupil.scale.z = 0.6; pupil.position.z = -0.017; eye.add(pupil);
-    headMesh.add(eye); face.eyes.push(eye);
-    const lid = new THREE.Mesh(lidGeo, fur);
-    lid.position.set(s * 0.05, 0.05, -0.152); lid.scale.y = 0.01;
-    headMesh.add(lid); face.lids.push(lid);
-    const ear = new THREE.Mesh(ico(0.045), skin);
-    ear.scale.set(0.4, 1, 0.85); ear.position.set(s * 0.158, 0.01, 0.01); headMesh.add(ear);
-  }
-  headMesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
-}
+  // on desktop, sit the eyes at the height where the monkey's fists rest on the ground
+  deskEye = m.rest.eyes.y - new THREE.Box3().setFromObject(m.model).min.y;
+  if (!renderer.xr.isPresenting) camera.position.y = deskEye;
+  scene.add(m.root);
+  statusEl.textContent = navigator.xr ? 'WebXR found. Put on your headset and press Enter VR.' : 'No WebXR here: desktop preview mode.';
+}).catch(err => {
+  statusEl.textContent = 'Your monkey did not load: ' + (err && err.message ? err.message : String(err));
+});
 
 // ---------- Face animation: talking, blinking, eye wander ----------
 let analyser = null, micData = null, mouthOpen = 0;
 let blinkT = 0, nextBlink = 2 + Math.random() * 3;
-const lookTarget = new THREE.Euler(), lookNow = new THREE.Euler(); let nextLook = 1;
+const lookTarget = new THREE.Vector2(), lookNow = new THREE.Vector2(); let nextLook = 1;
 async function startMic() {
   if (analyser) return;
   try {
@@ -225,36 +184,23 @@ function micLevel() {
   return Math.min(1, Math.max(0, (rms - 0.02) * 9)); // ignore room noise floor
 }
 function animateFace(dt, now) {
+  if (!monkey) return;
   // talking: mic volume, or hold T on desktop to fake it
   let target = micLevel();
   if (keys.KeyT) target = Math.max(target, 0.45 + 0.45 * Math.sin(now * 22) * Math.sin(now * 7));
   mouthOpen += (target - mouthOpen) * Math.min(1, dt * 18);
-  face.mouth.scale.y = 0.15 + mouthOpen * 1.7;
-  face.mouth.position.y = -0.075 - mouthOpen * 0.02;
-  face.jaw.position.y = -0.1 - mouthOpen * 0.035;
+  monkey.mouth(mouthOpen);
   // blinking
   nextBlink -= dt;
   if (nextBlink <= 0) { blinkT = 0.14; nextBlink = 2 + Math.random() * 4; }
   blinkT = Math.max(0, blinkT - dt);
-  const lid = blinkT > 0 ? Math.sin((blinkT / 0.14) * Math.PI) : 0;
-  for (const l of face.lids) l.scale.y = 0.01 + lid;
-  // eyes glance around a little
+  const blink = blinkT > 0 ? Math.sin((blinkT / 0.14) * Math.PI) : 0;
+  // eyes glance around a little (x: left/right, y: up/down, in radians)
   nextLook -= dt;
-  if (nextLook <= 0) { lookTarget.set((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.7, 0); nextLook = 0.8 + Math.random() * 2.5; }
-  lookNow.x += (lookTarget.x - lookNow.x) * Math.min(1, dt * 10);
-  lookNow.y += (lookTarget.y - lookNow.y) * Math.min(1, dt * 10);
-  for (const e of face.eyes) e.rotation.copy(lookNow);
+  if (nextLook <= 0) { lookTarget.set((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.4); nextLook = 0.8 + Math.random() * 2.5; }
+  lookNow.lerp(lookTarget, Math.min(1, dt * 10));
+  monkey.eyesLook(lookNow.x, lookNow.y, blink);
 }
-headMesh.visible = false;
-scene.add(headMesh);
-
-// neck: thick fur column joining the head to the torso; like the head, only seen in the mirror
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 1, 16), fur);
-neck.castShadow = true; neck.visible = false;
-scene.add(neck);
-const NECK_TOP = new THREE.Vector3(0, -0.08, 0.03);    // under the skull, in head space
-const NECK_BASE = new THREE.Vector3(0, 0.24, 0.02);    // top of the torso, in body space
-const neckA = new THREE.Vector3(), neckB = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 // ---------- Mirror (near spawn, facing it) ----------
 const MIRROR_W = 3, MIRROR_H = 2.2;
@@ -266,9 +212,9 @@ scene.add(mirror);
 // show the head only while the mirror renders its reflection
 const mirrorRender = mirror.onBeforeRender;
 mirror.onBeforeRender = function (...args) {
-  headMesh.visible = neck.visible = true;
+  monkey?.showHead(true);
   mirrorRender.apply(this, args);
-  headMesh.visible = neck.visible = false;
+  monkey?.showHead(false);
 };
 // wooden frame
 const frameMat = new THREE.MeshStandardMaterial({ color: 0x7a4a24, roughness: 0.7 });
@@ -285,14 +231,38 @@ const back = new THREE.Mesh(new THREE.BoxGeometry(MIRROR_W + fT * 2, MIRROR_H + 
 back.position.set(0, MIRROR_H / 2 + 0.1, -4.1); back.castShadow = true; scene.add(back);
 
 // ---------- XR controllers ----------
+// grip space: the centre of your fist (moves the hand); ray space: where the controller points (turns it)
 for (let i = 0; i < 2; i++) {
-  const c = renderer.xr.getController(i);
-  c.addEventListener('connected', e => {
+  const ray = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i);
+  ray.addEventListener('connected', e => {
     const hand = e.data.handedness === 'left' ? hands[0] : hands[1];
-    hand.ctrl = c;
+    Object.assign(hand, { ray, grip, source: e.data });
   });
-  c.addEventListener('disconnected', () => hands.forEach(h => { if (h.ctrl === c) h.ctrl = null; }));
-  rig.add(c);
+  ray.addEventListener('disconnected', () => hands.forEach(h => {
+    if (h.ray === ray) Object.assign(h, { ray: null, grip: null, source: null, grounded: false });
+  }));
+  tracked.add(ray, grip);
+}
+// your eyes go to the monkey's eye height, so the ground sits about at your knees and you
+// swing your arms down to it instead of bending to the floor. Click a thumbstick to measure again.
+let stickWasDown = false;
+function updateHeight() {
+  const stickDown = hands.some(h => h.source && h.source.gamepad && h.source.gamepad.buttons[3] && h.source.gamepad.buttons[3].pressed);
+  if (stickDown && !stickWasDown) calibrate = true;
+  stickWasDown = stickDown;
+  if (calibrate && camera.position.y > 0.3) {     // wait for a real head pose
+    tracked.position.y = deskEye - camera.position.y;
+    calibrate = false;
+  }
+}
+// finger curl from the buttons: grip squeezes the fist, trigger curls the index finger,
+// resting your thumb on the stick or face buttons curls the thumb. Open hands stay relaxed.
+function fingerCurl(h) {
+  const b = h.source && h.source.gamepad ? h.source.gamepad.buttons : null;
+  if (!b) return [0.4, 0.35, 0.3];
+  const squeeze = b[1] ? b[1].value : 0, trigger = b[0] ? b[0].value : 0;
+  const thumb = [3, 4, 5, 6].some(i => b[i] && (b[i].touched || b[i].pressed));
+  return [0.4 + 0.6 * squeeze, 0.35 + 0.65 * trigger, thumb ? 0.9 : 0.3];
 }
 const vrBtn = VRButton.createButton(renderer);
 document.body.appendChild(vrBtn);
@@ -305,17 +275,16 @@ micBtn.addEventListener('click', startMic);
 // colour pickers
 furInput.value = COLORS.fur; faceInput.value = COLORS.face;
 function saveColors() { try { localStorage.setItem('monkeyColors', JSON.stringify(COLORS)); } catch (e) {} }
-furInput.addEventListener('input', () => { COLORS.fur = furInput.value; fur.color.set(COLORS.fur); saveColors(); });
-faceInput.addEventListener('input', () => { COLORS.face = faceInput.value; skin.color.set(COLORS.face); saveColors(); });
+furInput.addEventListener('input', () => { COLORS.fur = furInput.value; monkey?.setColors(COLORS.fur, null); saveColors(); });
+faceInput.addEventListener('input', () => { COLORS.face = faceInput.value; monkey?.setColors(null, COLORS.face); saveColors(); });
 // faceted (like the sketch) or smooth shading
 const smoothInput = document.getElementById('smooth');
 smoothInput.checked = !!COLORS.smooth;
 smoothInput.addEventListener('change', () => {
   COLORS.smooth = smoothInput.checked;
-  for (const m of [fur, skin]) { m.flatShading = !COLORS.smooth; m.needsUpdate = true; }
+  monkey?.setSmooth(COLORS.smooth);
   saveColors();
 });
-statusEl.textContent = navigator.xr ? 'WebXR found. Put on your headset and press Enter VR.' : 'No WebXR here: desktop preview mode.';
 
 // ---------- Desktop preview controls ----------
 const keys = {}; let yaw = 0, pitch = -0.25, dragging = false;
@@ -333,31 +302,18 @@ addEventListener('pointermove', e => {
 const vel = new THREE.Vector3();
 const history = [];                       // recent rig velocities while grounded
 const tmp = new THREE.Vector3(), head = new THREE.Vector3(), prevRig = new THREE.Vector3();
+const headQ = new THREE.Quaternion(), handQ = new THREE.Quaternion(), fist = new THREE.Vector3();
 let walkPhase = 0;
 
 function respawn() { rig.position.set(0, 0, 0); vel.set(0, 0, 0); hands.forEach(h => h.grounded = false); }
-
-function handTargetWorld(h, out, dt) {
-  if (h.ctrl && renderer.xr.isPresenting) {
-    h.ctrl.getWorldPosition(out);
-  } else {
-    // desktop: fake knuckle-walk swing in front of the camera
-    const fwd = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD;
-    const ph = walkPhase + (h.side > 0 ? Math.PI : 0);
-    const swing = fwd ? Math.sin(ph) * 0.25 : 0;
-    const lift = fwd ? Math.max(0, Math.cos(ph)) * 0.25 : 0.15;
-    tmp.set(h.side * 0.32, -1.0 + lift, -0.35 - swing).applyEuler(new THREE.Euler(0, yaw, 0));
-    camera.getWorldPosition(out); out.add(tmp);
-  }
-  return out;
-}
 
 function step(dt) {
   camera.getWorldPosition(head);
   prevRig.copy(rig.position);
   const push = new THREE.Vector3(); let contacts = 0;
+  const vr = renderer.xr.isPresenting;
 
-  if (!renderer.xr.isPresenting) {
+  if (!vr) {
     // desktop movement
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
     const dir = new THREE.Vector3((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), 0, (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0));
@@ -367,12 +323,11 @@ function step(dt) {
   }
 
   for (const h of hands) {
-    handTargetWorld(h, h.target, dt);
+    if (!vr || !h.grip) { h.grounded = false; continue; }
+    h.grip.getWorldPosition(h.target);
     // keep the hand within arm's reach of the head
     tmp.subVectors(h.target, head);
     if (tmp.length() > MAX_ARM) h.target.copy(head).addScaledVector(tmp.normalize(), MAX_ARM);
-
-    if (!renderer.xr.isPresenting) { h.grounded = false; continue; }
 
     const floor = GROUND_Y + HAND_R;
     if (!h.grounded && h.target.y < floor) {
@@ -411,44 +366,40 @@ function step(dt) {
   }
   if (rig.position.y < -25) respawn();      // fell off the edge
 
-  // ---------- visuals ----------
+  // ---------- visuals: the monkey's eyes sit on your eyes, its fists on your hands ----------
+  if (!monkey) return;
   camera.getWorldPosition(head);
+  camera.getWorldQuaternion(headQ);
+  monkey.followCamera(head, headQ);
   for (const h of hands) {
-    const p = h.grounded ? h.anchor : h.target;
-    h.mesh.position.copy(p);
-    if (h.ctrl && renderer.xr.isPresenting) h.ctrl.getWorldQuaternion(h.mesh.quaternion);
-    else h.mesh.rotation.set(0, yaw, 0);
-    const shoulder = tmp.set(h.side * 0.22, -0.3, 0.05).applyQuaternion(yawOnly()).add(head);
-    const len = shoulder.distanceTo(p);
-    h.arm.position.copy(shoulder).lerp(p, 0.5);
-    h.arm.scale.set(1, len, 1);
-    h.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().sub(shoulder).normalize());
+    let curl;
+    if (vr && h.grip) {
+      monkey.reach(h.key, h.grounded ? h.anchor : h.target, h.ray.getWorldQuaternion(handQ).multiply(handTurn[h.key]));
+      curl = fingerCurl(h);
+    } else {
+      // desktop: knuckle-walk swing under the shoulders
+      const moving = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD;
+      const ph = walkPhase + (h.side > 0 ? Math.PI : 0);
+      tmp.set(0, 0.035 + (moving ? Math.max(0, Math.cos(ph)) * 0.22 : 0), moving ? -Math.sin(ph) * 0.22 : 0)
+        .applyQuaternion(monkey.root.quaternion);
+      monkey.reach(h.key, monkey.restFist(h.key, fist).add(tmp), monkey.restHandQuat(h.key, handQ));
+      const k = keys.KeyG ? 0.1 : 1;
+      curl = [k, k, k];
+    }
+    monkey.grip(h.key, curl[0], curl[1], curl[2]);
   }
-  body.position.copy(head).add(new THREE.Vector3(0, -0.5, 0.1).applyQuaternion(yawOnly()));
-  body.quaternion.copy(yawOnly());
-  headMesh.position.copy(head);
-  camera.getWorldQuaternion(headMesh.quaternion);
-  // stretch the neck between the head and the torso so they stay joined when you look around
-  neckA.copy(NECK_TOP).applyQuaternion(headMesh.quaternion).add(headMesh.position);
-  neckB.copy(NECK_BASE).applyQuaternion(body.quaternion).add(body.position);
-  neck.position.copy(neckA).lerp(neckB, 0.5);
-  neck.scale.set(1, Math.max(0.05, neckA.distanceTo(neckB) + 0.08), 1);
-  neck.quaternion.setFromUnitVectors(UP, neckA.sub(neckB).normalize());
 }
 
-const yq = new THREE.Quaternion(), ye = new THREE.Euler();
-function yawOnly() {
-  camera.getWorldQuaternion(yq);
-  ye.setFromQuaternion(yq, 'YXZ'); ye.x = 0; ye.z = 0;
-  return yq.setFromEuler(ye);
-}
-
-renderer.xr.addEventListener('sessionstart', () => { camera.position.set(0, 0, 0); respawn(); });
-renderer.xr.addEventListener('sessionend', () => { camera.position.set(0, 1.4, 0); respawn(); });
+renderer.xr.addEventListener('sessionstart', () => { camera.position.set(0, 0, 0); calibrate = true; respawn(); });
+renderer.xr.addEventListener('sessionend', () => { camera.position.set(0, deskEye, 0); tracked.position.y = 0; respawn(); });
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 1 / 30);
+  if (renderer.xr.isPresenting) {
+    renderer.xr.updateCamera(camera);  // this frame's head pose, not last frame's
+    updateHeight();
+  }
   step(dt);
   animateFace(dt, clock.elapsedTime);
   renderer.render(scene, camera);
