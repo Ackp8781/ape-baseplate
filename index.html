@@ -23,6 +23,11 @@ canvas{display:block}
 .card p{margin:0 0 6px;font-size:15px}
 .card kbd{background:#2f5a32;border-radius:6px;padding:1px 6px;font:800 13px Nunito,sans-serif}
 #status{font-size:13px;opacity:.8;margin-top:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.row label{display:flex;align-items:center;gap:6px;font-size:14px}
+.row input[type=color]{width:44px;height:44px;border:0;padding:0;background:none;cursor:pointer}
+#mic{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#ffd84a;color:#1d3b1f;font:800 15px Nunito,sans-serif;cursor:pointer}
+#mic:focus-visible,.row input:focus-visible{outline:3px solid #ffd84a;outline-offset:2px}
 @media(max-width:600px){.card{bottom:auto;top:12px}.card h1{font-size:26px}}
 </style>
 </head>
@@ -30,7 +35,13 @@ canvas{display:block}
 <div class="card">
   <h1>Ape Baseplate</h1>
   <p>In VR: push your hands against the ground and sweep them back to move. Fling your arms down and release to jump.</p>
-  <p>On desktop: drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Space</kbd> to hop.</p>
+  <p>On desktop: drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Space</kbd> to hop, hold <kbd>T</kbd> to talk.</p>
+  <p>Turn the mic on before entering VR so your gorilla's mouth moves when you talk. Check it in the mirror.</p>
+  <div class="row">
+    <button id="mic" type="button" aria-pressed="false">Turn mic on</button>
+    <label>Fur <input id="furColor" type="color" value="#3b2f2a"></label>
+    <label>Face <input id="faceColor" type="color" value="#c9a57f"></label>
+  </div>
   <div id="status">Loading 3D engine…</div>
 </div>
 <script type="importmap">
@@ -42,6 +53,9 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 {
 const statusEl = document.getElementById('status');
+const micBtn = document.getElementById('mic');
+const furInput = document.getElementById('furColor');
+const faceInput = document.getElementById('faceColor');
 
 // ---------- Tuning ----------
 const GROUND_Y = 0;          // top surface of the baseplate
@@ -105,23 +119,30 @@ const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.04, 40),
 pad.position.y = 0.02; pad.receiveShadow = true; scene.add(pad);
 
 // ---------- Gorilla hands + arms ----------
-const fur = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
-const skin = new THREE.MeshStandardMaterial({ color: 0x4a3c36, roughness: 0.8 });
+// low-poly, flat-shaded look; colours are player-customisable
+const COLORS = { fur: '#3b2f2a', face: '#c9a57f' };
+try { Object.assign(COLORS, JSON.parse(localStorage.getItem('apeColors') || '{}')); } catch (e) {}
+const fur = new THREE.MeshStandardMaterial({ color: COLORS.fur, roughness: 1, flatShading: true });
+const skin = new THREE.MeshStandardMaterial({ color: COLORS.face, roughness: 0.85, flatShading: true });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a1212, roughness: 0.9, flatShading: true });
 function makeHand(side) {
   const h = new THREE.Group();
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(HAND_R, 20, 16), skin);
-  palm.scale.set(1.15, 0.75, 1.3);
+  const back = new THREE.Mesh(new THREE.IcosahedronGeometry(HAND_R, 1), fur);
+  back.scale.set(1.15, 0.8, 1.3); back.position.y = 0.012;
+  h.add(back);
+  const palm = new THREE.Mesh(new THREE.IcosahedronGeometry(HAND_R * 0.9, 1), skin);
+  palm.scale.set(1.1, 0.55, 1.2); palm.position.y = -0.012;
   h.add(palm);
   for (let i = 0; i < 4; i++) {           // knuckles
-    const k = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), skin);
-    k.position.set((i - 1.5) * 0.03, -0.02, -0.075);
+    const k = new THREE.Mesh(new THREE.IcosahedronGeometry(0.026, 0), skin);
+    k.position.set((i - 1.5) * 0.032, -0.015, -0.08);
     h.add(k);
   }
-  const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), skin);
-  thumb.position.set(side * 0.07, 0, -0.02); h.add(thumb);
+  const thumb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.024, 0), skin);
+  thumb.position.set(side * 0.075, -0.005, -0.02); h.add(thumb);
   h.traverse(o => { if (o.isMesh) o.castShadow = true; });
   scene.add(h);
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1, 12), fur);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 1, 6), fur);
   arm.castShadow = true; scene.add(arm);
   return { side, mesh: h, arm, grounded: false, anchor: new THREE.Vector3(),
            target: new THREE.Vector3(), ctrl: null };
@@ -129,31 +150,98 @@ function makeHand(side) {
 const hands = [makeHand(-1), makeHand(1)];
 
 // chunky body under the head (seen when looking down)
-const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 18), fur);
-body.scale.set(1, 1.15, 0.85); body.castShadow = true; scene.add(body);
+const body = new THREE.Group();
+{
+  const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), fur);
+  torso.scale.set(1.15, 1.2, 0.9); body.add(torso);
+  const chest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), skin);
+  chest.scale.set(1.1, 1, 0.45); chest.position.set(0, 0.04, -0.2); body.add(chest);
+  const shoulders = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), fur);
+  shoulders.scale.set(2, 0.7, 1.1); shoulders.position.y = 0.22; body.add(shoulders);
+  body.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+scene.add(body);
 
 // gorilla head: hidden from your own eyes, shown only in the mirror
 const headMesh = new THREE.Group();
+const face = { eyes: [], lids: [] };
 {
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 18), fur);
-  skull.scale.set(1, 1.05, 1); headMesh.add(skull);
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 16), skin);
-  face.scale.set(1.1, 0.9, 0.6); face.position.set(0, -0.02, -0.11); headMesh.add(face);
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), skin);
-  muzzle.scale.set(1.2, 0.8, 0.8); muzzle.position.set(0, -0.07, -0.15); headMesh.add(muzzle);
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.06), fur);
-  brow.position.set(0, 0.04, -0.15); headMesh.add(brow);
-  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.4 });
-  const eyeB = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2 });
+  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 1), fur);
+  skull.scale.set(1, 0.95, 1); headMesh.add(skull);
+  const crest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 0), fur);
+  crest.scale.set(1.2, 0.8, 1.4); crest.position.set(0, 0.12, 0.02); headMesh.add(crest);
+  const plate = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 1), skin);
+  plate.scale.set(1.05, 0.95, 0.5); plate.position.set(0, -0.015, -0.115); headMesh.add(plate);
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.07), fur);
+  brow.rotation.x = -0.25; brow.position.set(0, 0.055, -0.15); headMesh.add(brow);
+  const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.025, 0), darkMat);
+  nose.scale.set(1.6, 0.7, 0.8); nose.position.set(0, -0.025, -0.175); headMesh.add(nose);
+  // mouth: dark opening that stretches open, plus a jaw that drops
+  face.mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.02), darkMat);
+  face.mouth.position.set(0, -0.075, -0.168); headMesh.add(face.mouth);
+  face.jaw = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06, 0), skin);
+  face.jaw.scale.set(1.5, 0.55, 0.9); face.jaw.position.set(0, -0.1, -0.14); headMesh.add(face.jaw);
+  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.4, flatShading: true });
+  const eyeB = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, flatShading: true });
+  const lidGeo = new THREE.BoxGeometry(0.062, 0.058, 0.03); lidGeo.translate(0, -0.029, 0); // pivot at top edge
   for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), eyeW);
-    e.position.set(s * 0.045, 0.005, -0.17); headMesh.add(e);
-    const p = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), eyeB);
-    p.position.set(s * 0.045, 0.005, -0.19); headMesh.add(p);
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), skin);
-    ear.scale.set(0.5, 1, 1); ear.position.set(s * 0.15, 0, 0); headMesh.add(ear);
+    const eye = new THREE.Group(); eye.position.set(s * 0.05, 0.015, -0.162);
+    eye.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.027, 1), eyeW));
+    const pupil = new THREE.Mesh(new THREE.IcosahedronGeometry(0.013, 0), eyeB);
+    pupil.position.z = -0.022; eye.add(pupil);
+    headMesh.add(eye); face.eyes.push(eye);
+    const lid = new THREE.Mesh(lidGeo, fur);
+    lid.position.set(s * 0.05, 0.045, -0.172); lid.scale.y = 0.01;
+    headMesh.add(lid); face.lids.push(lid);
+    const ear = new THREE.Mesh(new THREE.IcosahedronGeometry(0.04, 0), skin);
+    ear.scale.set(0.45, 1, 0.9); ear.position.set(s * 0.155, 0, 0.01); headMesh.add(ear);
   }
   headMesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+
+// ---------- Face animation: talking, blinking, eye wander ----------
+let analyser = null, micData = null, mouthOpen = 0;
+let blinkT = 0, nextBlink = 2 + Math.random() * 3;
+const lookTarget = new THREE.Euler(), lookNow = new THREE.Euler(); let nextLook = 1;
+async function startMic() {
+  if (analyser) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const ac = new AudioContext(); await ac.resume();
+    analyser = ac.createAnalyser(); analyser.fftSize = 512;
+    micData = new Uint8Array(analyser.fftSize);
+    ac.createMediaStreamSource(stream).connect(analyser);
+    micBtn.textContent = 'Mic on'; micBtn.setAttribute('aria-pressed', 'true');
+  } catch (e) { micBtn.textContent = 'Mic blocked'; }
+}
+function micLevel() {
+  if (!analyser) return 0;
+  analyser.getByteTimeDomainData(micData);
+  let sum = 0;
+  for (const v of micData) { const d = (v - 128) / 128; sum += d * d; }
+  const rms = Math.sqrt(sum / micData.length);
+  return Math.min(1, Math.max(0, (rms - 0.02) * 9)); // ignore room noise floor
+}
+function animateFace(dt, now) {
+  // talking: mic volume, or hold T on desktop to fake it
+  let target = micLevel();
+  if (keys.KeyT) target = Math.max(target, 0.45 + 0.45 * Math.sin(now * 22) * Math.sin(now * 7));
+  mouthOpen += (target - mouthOpen) * Math.min(1, dt * 18);
+  face.mouth.scale.y = 0.15 + mouthOpen * 1.7;
+  face.mouth.position.y = -0.075 - mouthOpen * 0.02;
+  face.jaw.position.y = -0.1 - mouthOpen * 0.035;
+  // blinking
+  nextBlink -= dt;
+  if (nextBlink <= 0) { blinkT = 0.14; nextBlink = 2 + Math.random() * 4; }
+  blinkT = Math.max(0, blinkT - dt);
+  const lid = blinkT > 0 ? Math.sin((blinkT / 0.14) * Math.PI) : 0;
+  for (const l of face.lids) l.scale.y = 0.01 + lid;
+  // eyes glance around a little
+  nextLook -= dt;
+  if (nextLook <= 0) { lookTarget.set((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.7, 0); nextLook = 0.8 + Math.random() * 2.5; }
+  lookNow.x += (lookTarget.x - lookNow.x) * Math.min(1, dt * 10);
+  lookNow.y += (lookTarget.y - lookNow.y) * Math.min(1, dt * 10);
+  for (const e of face.eyes) e.rotation.copy(lookNow);
 }
 headMesh.visible = false;
 scene.add(headMesh);
@@ -196,7 +284,19 @@ for (let i = 0; i < 2; i++) {
   c.addEventListener('disconnected', () => hands.forEach(h => { if (h.ctrl === c) h.ctrl = null; }));
   rig.add(c);
 }
-document.body.appendChild(VRButton.createButton(renderer));
+const vrBtn = VRButton.createButton(renderer);
+document.body.appendChild(vrBtn);
+// entering VR is a user gesture: start the mic then if permission was already given
+vrBtn.addEventListener('click', async () => {
+  try { if ((await navigator.permissions.query({ name: 'microphone' })).state === 'granted') startMic(); } catch (e) {}
+});
+micBtn.addEventListener('click', startMic);
+
+// colour pickers
+furInput.value = COLORS.fur; faceInput.value = COLORS.face;
+function saveColors() { try { localStorage.setItem('apeColors', JSON.stringify(COLORS)); } catch (e) {} }
+furInput.addEventListener('input', () => { COLORS.fur = furInput.value; fur.color.set(COLORS.fur); saveColors(); });
+faceInput.addEventListener('input', () => { COLORS.face = faceInput.value; skin.color.set(COLORS.face); saveColors(); });
 statusEl.textContent = navigator.xr ? 'WebXR found. Put on your headset and press Enter VR.' : 'No WebXR here: desktop preview mode.';
 
 // ---------- Desktop preview controls ----------
@@ -326,6 +426,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 1 / 30);
   step(dt);
+  animateFace(dt, clock.elapsedTime);
   renderer.render(scene, camera);
 });
 
