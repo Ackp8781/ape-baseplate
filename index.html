@@ -26,6 +26,7 @@ canvas{display:block}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .row label{display:flex;align-items:center;gap:6px;font-size:14px}
 .row input[type=color]{width:44px;height:44px;border:0;padding:0;background:none;cursor:pointer}
+.row input[type=checkbox]{width:22px;height:22px;accent-color:#ffd84a;cursor:pointer}
 #mic{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#ffd84a;color:#1d3b1f;font:800 15px Nunito,sans-serif;cursor:pointer}
 #mic:focus-visible,.row input:focus-visible{outline:3px solid #ffd84a;outline-offset:2px}
 @media(max-width:600px){.card{bottom:auto;top:12px}.card h1{font-size:26px}}
@@ -39,8 +40,9 @@ canvas{display:block}
   <p>Turn the mic on before entering VR so your gorilla's mouth moves when you talk. Check it in the mirror.</p>
   <div class="row">
     <button id="mic" type="button" aria-pressed="false">Turn mic on</button>
-    <label>Fur <input id="furColor" type="color" value="#6b4a32"></label>
-    <label>Muzzle <input id="faceColor" type="color" value="#d9b48c"></label>
+    <label>Fur <input id="furColor" type="color" value="#6e4a52"></label>
+    <label>Muzzle <input id="faceColor" type="color" value="#d8cdc8"></label>
+    <label><input id="smooth" type="checkbox"> Smooth</label>
   </div>
   <div id="status">Loading 3D engine…</div>
 </div>
@@ -119,83 +121,44 @@ const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.04, 40),
 pad.position.y = 0.02; pad.receiveShadow = true; scene.add(pad);
 
 // ---------- Gorilla hands + arms ----------
-// smooth-shaded look; colours are player-customisable
-const COLORS = { fur: '#6b4a32', face: '#d9b48c' };
-try { Object.assign(COLORS, JSON.parse(localStorage.getItem('survivorColors') || '{}')); } catch (e) {}
-const fur = new THREE.MeshStandardMaterial({ color: COLORS.fur, roughness: 1, flatShading: false });
-const skin = new THREE.MeshStandardMaterial({ color: COLORS.face, roughness: 0.85, flatShading: false });
-const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a1212, roughness: 0.9, flatShading: false });
-// survivor gear materials
-const clothMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc6, roughness: 1 });     // wrist wraps
-const packMat = new THREE.MeshStandardMaterial({ color: 0x55633a, roughness: 0.9 });    // olive canvas
-const strapMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.8 });   // leather
-const bandanaMat = new THREE.MeshStandardMaterial({ color: 0xc23b2a, roughness: 0.9 }); // red bandana
-const rollMat = new THREE.MeshStandardMaterial({ color: 0x8a6d47, roughness: 1 });      // bedroll
-const lensMat = new THREE.MeshStandardMaterial({ color: 0xfff2b0, emissive: 0xffe680, emissiveIntensity: 1.5 });
+// Built from the user's survivor sketch: legless, hunched, long heavy arms, faceted fur.
+// Face: eyes set in the fur with a light snout around nose and mouth; chest is plain fur.
+const COLORS = { fur: '#6e4a52', face: '#d8cdc8', smooth: false };
+try { Object.assign(COLORS, JSON.parse(localStorage.getItem('monkeyColors') || '{}')); } catch (e) {}
+const fur = new THREE.MeshStandardMaterial({ color: COLORS.fur, roughness: 1, flatShading: !COLORS.smooth });
+const skin = new THREE.MeshStandardMaterial({ color: COLORS.face, roughness: 0.9, flatShading: !COLORS.smooth });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c1416, roughness: 0.9 });
+const ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
 function makeHand(side) {
   const h = new THREE.Group();
-  const back = new THREE.Mesh(new THREE.IcosahedronGeometry(HAND_R, 3), fur);
-  back.scale.set(1.15, 0.8, 1.3); back.position.y = 0.012;
-  h.add(back);
-  const palm = new THREE.Mesh(new THREE.IcosahedronGeometry(HAND_R * 0.9, 3), skin);
-  palm.scale.set(1.1, 0.55, 1.2); palm.position.y = -0.012;
-  h.add(palm);
-  for (let i = 0; i < 4; i++) {           // knuckles
-    const k = new THREE.Mesh(new THREE.IcosahedronGeometry(0.026, 3), skin);
-    k.position.set((i - 1.5) * 0.032, -0.015, -0.08);
-    h.add(k);
+  // big furry fist, knuckles down
+  const fist = new THREE.Mesh(ico(0.085), fur);
+  fist.scale.set(1.1, 0.85, 1.25); h.add(fist);
+  for (let i = 0; i < 4; i++) {
+    const k = new THREE.Mesh(ico(0.03), fur);
+    k.position.set((i - 1.5) * 0.038, -0.025, -0.085); h.add(k);
   }
-  const thumb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.024, 3), skin);
-  thumb.position.set(side * 0.075, -0.005, -0.02); h.add(thumb);
-  // survivor gear: cloth wrap around the wrist
-  const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.058, 0.06, 16), clothMat);
-  wrap.rotation.x = Math.PI / 2; wrap.position.set(0, 0.005, 0.075); h.add(wrap);
+  const thumb = new THREE.Mesh(ico(0.032), fur);
+  thumb.scale.set(1, 0.8, 1.3); thumb.position.set(side * 0.085, -0.01, -0.03); h.add(thumb);
   h.traverse(o => { if (o.isMesh) o.castShadow = true; });
   scene.add(h);
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 1, 16), fur);
+  // long heavy arm: forearm end thicker than the shoulder end
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.1, 1, 7), fur);
   arm.castShadow = true; scene.add(arm);
   return { side, mesh: h, arm, grounded: false, anchor: new THREE.Vector3(),
            target: new THREE.Vector3(), ctrl: null };
 }
 const hands = [makeHand(-1), makeHand(1)];
 
-// chunky body under the head (seen when looking down)
+// hunched, legless body with broad shoulders (seen when looking down)
 const body = new THREE.Group();
 {
-  const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 3), fur);
-  torso.scale.set(1.15, 1.2, 0.9); body.add(torso);
-  const shoulders = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 3), fur);
-  shoulders.scale.set(2, 0.7, 1.1); shoulders.position.y = 0.22; body.add(shoulders);
-  // backpack straps over each shoulder and down the chest
-  for (const s of [-1, 1]) {
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.025), strapMat);
-    strap.position.set(s * 0.14, 0.05, -0.255); strap.rotation.z = s * 0.12; body.add(strap);
-    const over = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.36), strapMat);
-    over.position.set(s * 0.17, 0.33, -0.02); body.add(over);
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.01), lensMat);
-    buckle.material = new THREE.MeshStandardMaterial({ color: 0xb8b2a0, metalness: 0.8, roughness: 0.3 });
-    buckle.position.set(s * 0.135, 0.02, -0.27); body.add(buckle);
-  }
-  const chestStrap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.02), strapMat);
-  chestStrap.position.set(0, 0.08, -0.27); body.add(chestStrap);
-  // backpack with flap, side pocket and a rolled bedroll on top
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.2), packMat);
-  pack.position.set(0, 0.02, 0.33); body.add(pack);
-  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.16, 0.21), packMat);
-  flap.position.set(0, 0.2, 0.335); flap.rotation.x = -0.08; body.add(flap);
-  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.06), packMat);
-  pocket.position.set(0, -0.1, 0.45); body.add(pocket);
-  const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 16), rollMat);
-  roll.rotation.z = Math.PI / 2; roll.position.set(0, 0.3, 0.33); body.add(roll);
-  for (const s of [-1, 1]) {
-    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.073, 0.008, 6, 20), strapMat);
-    tie.rotation.y = Math.PI / 2; tie.position.set(s * 0.15, 0.3, 0.33); body.add(tie);
-  }
-  // red bandana knotted round the neck, point hanging at the front
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 10, 24), bandanaMat);
-  scarf.rotation.x = Math.PI / 2; scarf.position.set(0, 0.29, 0); body.add(scarf);
-  const point = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.14, 3), bandanaMat);
-  point.rotation.set(Math.PI, 0, 0); point.scale.z = 0.35; point.position.set(0, 0.22, -0.15); body.add(point);
+  const torso = new THREE.Mesh(ico(0.32), fur);
+  torso.scale.set(1.2, 1.15, 1.0); torso.rotation.x = 0.25; body.add(torso);
+  const shoulders = new THREE.Mesh(ico(0.2), fur);
+  shoulders.scale.set(2.3, 0.85, 1.2); shoulders.position.y = 0.2; body.add(shoulders);
+  const hump = new THREE.Mesh(ico(0.2), fur);
+  hump.scale.set(1.3, 0.9, 1); hump.position.set(0, 0.17, 0.12); body.add(hump);
   body.traverse(o => { if (o.isMesh) o.castShadow = true; });
 }
 scene.add(body);
@@ -204,47 +167,36 @@ scene.add(body);
 const headMesh = new THREE.Group();
 const face = { eyes: [], lids: [] };
 {
-  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 3), fur);
-  skull.scale.set(1, 0.95, 1); headMesh.add(skull);
-  const crest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 3), fur);
-  crest.scale.set(1.2, 0.8, 1.4); crest.position.set(0, 0.12, 0.02); headMesh.add(crest);
-  // muzzle: a rounded snout on the lower face only (eyes sit in the fur)
-  const muzzle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 3), skin);
-  muzzle.scale.set(1.15, 0.75, 0.75); muzzle.position.set(0, -0.06, -0.12); headMesh.add(muzzle);
-  const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.025, 3), darkMat);
-  nose.scale.set(1.6, 0.8, 0.8); nose.position.set(0, -0.035, -0.18); headMesh.add(nose);
-  // headlamp: strap round the skull, lamp on the forehead
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.012, 8, 32), strapMat);
-  band.rotation.x = Math.PI / 2 - 0.25; band.position.y = 0.06; headMesh.add(band);
-  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.04, 16), strapMat);
-  lamp.rotation.x = Math.PI / 2; lamp.position.set(0, 0.1, -0.16); headMesh.add(lamp);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.024, 20), lensMat);
-  lens.rotation.y = Math.PI; lens.position.set(0, 0.1, -0.181); headMesh.add(lens);
-  // mouth: dark opening that stretches open, plus a jaw that drops
-  face.mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.02), darkMat);
-  face.mouth.position.set(0, -0.08, -0.183); headMesh.add(face.mouth);
-  face.jaw = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06, 3), skin);
-  face.jaw.scale.set(1.4, 0.55, 0.9); face.jaw.position.set(0, -0.105, -0.14); headMesh.add(face.jaw);
-  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.4, flatShading: false });
-  const eyeB = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, flatShading: false });
-  const irisMat = new THREE.MeshStandardMaterial({ color: 0xc98a2b, roughness: 0.3 });  // amber eyes
-  const lidGeo = new THREE.BoxGeometry(0.062, 0.058, 0.03); lidGeo.translate(0, -0.029, 0); // pivot at top edge
+  const skull = new THREE.Mesh(ico(0.16), fur);
+  skull.scale.set(0.95, 1.08, 1); headMesh.add(skull);
+  const crown = new THREE.Mesh(ico(0.09), fur);
+  crown.scale.set(1, 1, 1.2); crown.position.set(0, 0.1, 0.01); headMesh.add(crown);
+  // light snout around the nose and mouth only
+  const snout = new THREE.Mesh(ico(0.08), skin);
+  snout.scale.set(1.1, 0.85, 0.8); snout.position.set(0, -0.07, -0.12); headMesh.add(snout);
   for (const s of [-1, 1]) {
-    const eye = new THREE.Group(); eye.position.set(s * 0.052, 0.02, -0.145);
-    eye.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.024, 3), eyeW));
-    const iris = new THREE.Mesh(new THREE.IcosahedronGeometry(0.014, 3), irisMat);
-    iris.scale.z = 0.5; iris.position.z = -0.02; eye.add(iris);
-    const pupil = new THREE.Mesh(new THREE.IcosahedronGeometry(0.007, 2), eyeB);
-    pupil.position.z = -0.0245; eye.add(pupil);
+    const nostril = new THREE.Mesh(ico(0.007, 0), darkMat);
+    nostril.position.set(s * 0.013, -0.045, -0.183); headMesh.add(nostril);
+  }
+  // mouth: dark opening that stretches open, plus a jaw that drops
+  face.mouth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.02), darkMat);
+  face.mouth.position.set(0, -0.09, -0.18); headMesh.add(face.mouth);
+  face.jaw = new THREE.Mesh(ico(0.05), skin);
+  face.jaw.scale.set(1.3, 0.55, 0.9); face.jaw.position.set(0, -0.115, -0.13); headMesh.add(face.jaw);
+  // eyes sit in the fur: white with a dark pupil
+  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf4efe8, roughness: 0.4 });
+  const lidGeo = new THREE.BoxGeometry(0.056, 0.05, 0.03); lidGeo.translate(0, -0.025, 0); // pivot at top edge
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Group(); eye.position.set(s * 0.05, 0.025, -0.145);
+    eye.add(new THREE.Mesh(ico(0.022, 2), eyeW));
+    const pupil = new THREE.Mesh(ico(0.012, 2), darkMat);
+    pupil.scale.z = 0.6; pupil.position.z = -0.017; eye.add(pupil);
     headMesh.add(eye); face.eyes.push(eye);
     const lid = new THREE.Mesh(lidGeo, fur);
-    lid.position.set(s * 0.052, 0.048, -0.155); lid.scale.y = 0.01;
+    lid.position.set(s * 0.05, 0.05, -0.152); lid.scale.y = 0.01;
     headMesh.add(lid); face.lids.push(lid);
-    // furry ears with a lighter inner cup
-    const ear = new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 3), fur);
-    ear.scale.set(0.45, 1, 0.9); ear.position.set(s * 0.158, 0, 0.01); headMesh.add(ear);
-    const inner = new THREE.Mesh(new THREE.IcosahedronGeometry(0.026, 3), skin);
-    inner.scale.set(0.3, 1, 0.8); inner.position.set(s * 0.172, 0, 0.005); headMesh.add(inner);
+    const ear = new THREE.Mesh(ico(0.045), skin);
+    ear.scale.set(0.4, 1, 0.85); ear.position.set(s * 0.158, 0.01, 0.01); headMesh.add(ear);
   }
   headMesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
 }
@@ -352,9 +304,17 @@ micBtn.addEventListener('click', startMic);
 
 // colour pickers
 furInput.value = COLORS.fur; faceInput.value = COLORS.face;
-function saveColors() { try { localStorage.setItem('survivorColors', JSON.stringify(COLORS)); } catch (e) {} }
+function saveColors() { try { localStorage.setItem('monkeyColors', JSON.stringify(COLORS)); } catch (e) {} }
 furInput.addEventListener('input', () => { COLORS.fur = furInput.value; fur.color.set(COLORS.fur); saveColors(); });
 faceInput.addEventListener('input', () => { COLORS.face = faceInput.value; skin.color.set(COLORS.face); saveColors(); });
+// faceted (like the sketch) or smooth shading
+const smoothInput = document.getElementById('smooth');
+smoothInput.checked = !!COLORS.smooth;
+smoothInput.addEventListener('change', () => {
+  COLORS.smooth = smoothInput.checked;
+  for (const m of [fur, skin]) { m.flatShading = !COLORS.smooth; m.needsUpdate = true; }
+  saveColors();
+});
 statusEl.textContent = navigator.xr ? 'WebXR found. Put on your headset and press Enter VR.' : 'No WebXR here: desktop preview mode.';
 
 // ---------- Desktop preview controls ----------
