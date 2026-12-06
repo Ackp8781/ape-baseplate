@@ -246,6 +246,14 @@ function animateFace(dt, now) {
 headMesh.visible = false;
 scene.add(headMesh);
 
+// neck: thick fur column joining the head to the torso; like the head, only seen in the mirror
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 1, 8), fur);
+neck.castShadow = true; neck.visible = false;
+scene.add(neck);
+const NECK_TOP = new THREE.Vector3(0, -0.08, 0.03);    // under the skull, in head space
+const NECK_BASE = new THREE.Vector3(0, 0.24, 0.02);    // top of the torso, in body space
+const neckA = new THREE.Vector3(), neckB = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
 // ---------- Mirror (near spawn, facing it) ----------
 const MIRROR_W = 3, MIRROR_H = 2.2;
 const mirror = new Reflector(new THREE.PlaneGeometry(MIRROR_W, MIRROR_H), {
@@ -256,9 +264,9 @@ scene.add(mirror);
 // show the head only while the mirror renders its reflection
 const mirrorRender = mirror.onBeforeRender;
 mirror.onBeforeRender = function (...args) {
-  headMesh.visible = true;
+  headMesh.visible = neck.visible = true;
   mirrorRender.apply(this, args);
-  headMesh.visible = false;
+  headMesh.visible = neck.visible = false;
 };
 // wooden frame
 const frameMat = new THREE.MeshStandardMaterial({ color: 0x7a4a24, roughness: 0.7 });
@@ -406,10 +414,16 @@ function step(dt) {
     h.arm.scale.set(1, len, 1);
     h.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().sub(shoulder).normalize());
   }
-  body.position.copy(head).add(new THREE.Vector3(0, -0.6, 0.12).applyQuaternion(yawOnly()));
+  body.position.copy(head).add(new THREE.Vector3(0, -0.5, 0.1).applyQuaternion(yawOnly()));
   body.quaternion.copy(yawOnly());
   headMesh.position.copy(head);
   camera.getWorldQuaternion(headMesh.quaternion);
+  // stretch the neck between the head and the torso so they stay joined when you look around
+  neckA.copy(NECK_TOP).applyQuaternion(headMesh.quaternion).add(headMesh.position);
+  neckB.copy(NECK_BASE).applyQuaternion(body.quaternion).add(body.position);
+  neck.position.copy(neckA).lerp(neckB, 0.5);
+  neck.scale.set(1, Math.max(0.05, neckA.distanceTo(neckB) + 0.08), 1);
+  neck.quaternion.setFromUnitVectors(UP, neckA.sub(neckB).normalize());
 }
 
 const yq = new THREE.Quaternion(), ye = new THREE.Euler();
