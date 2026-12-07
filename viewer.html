@@ -3,24 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Survivor Monkey Rig</title>
+<title>Survivor and Stalker Rigs</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE everyday hobby tool, a creature workbench: calm, clear, a little playful
    IDEA a turntable stage in a foggy forest clearing, like a creature studio's capture rig
-   PICTURE the live rigged monkey in fog, posed by every control on the rail
-   COLOUR moss-night ground, fog-green stage, mauve fur, lime moss accent
+   PICTURE the live rigged character in fog, posed by every control on the rail: the survivor in a green
+           daytime clearing, the Stalker in the purple night fog and ruins of its concept sheet
+   COLOUR moss-night ground, fog-green or fog-purple stage, mauve fur, lime moss accent
    TYPE Lilita One titles + Nunito text, same as the game
-   LAYOUT laptop: title strip, stage left, control rail right; phone: title, stage, controls */
+   LAYOUT laptop: title strip with the character switch, stage left, control rail right;
+          phone: title, switch, stage, controls */
 :root{color-scheme:dark;--bg:#141c17;--panel:#1a241e;--well:#223029;--line:#2e3c33;--ink:#eef3ec;--muted:#b3c1b6;--accent:#c8ec6c;--accent-ink:#17210e}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:4px 24px;padding:14px max(16px,3vw) 12px;border-bottom:1px solid var(--line)}
 h1{margin:0;font:400 clamp(30px,3.4vw,42px)/1.05 'Lilita One',Nunito,sans-serif;letter-spacing:-.01em}
 .lede{margin:4px 0 0;color:var(--muted);max-width:64ch}
+.head-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}
 .play{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:800;text-decoration:none;white-space:nowrap}
 .play:hover,.play:focus-visible{text-decoration:underline}
 .lab{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
@@ -71,10 +75,16 @@ html,body{height:auto}
 <body>
 <header>
   <div>
-    <h1>Survivor monkey</h1>
-    <p class="lede">Your sketch, built in Blender and rigged with 34 bones: spine, neck, head, jaw, eyes, arms and three-joint fingers. Pick a pose or move the sliders.</p>
+    <h1 id="title">Survivor monkey</h1>
+    <p class="lede" id="lede">Your sketch, built in Blender and rigged with 34 bones: spine, neck, head, jaw, eyes, arms and three-joint fingers. Pick a pose or move the sliders.</p>
   </div>
-  <a class="play" href="https://ackp8781.github.io/ape-baseplate/">Play it in VR</a>
+  <div class="head-actions">
+    <div class="chips" id="chars" role="group" aria-label="Character">
+      <button type="button" class="chip" data-char="survivor" aria-pressed="true">Survivor</button>
+      <button type="button" class="chip" data-char="stalker" aria-pressed="false">Stalker</button>
+    </div>
+    <a class="play" id="play" href="https://ackp8781.github.io/ape-baseplate/?as=survivor">Play it in VR</a>
+  </div>
 </header>
 <main class="lab">
   <section class="stage" id="stage">
@@ -88,21 +98,21 @@ html,body{height:auto}
       <div class="chips" id="poses"></div>
     </div>
     <div class="group">
-      <h2>Face and hands</h2>
+      <h2 id="face-title">Face and hands</h2>
       <div class="sliders" id="sliders"></div>
     </div>
     <div class="group">
       <h2>Display</h2>
       <div class="toggles">
-        <label class="toggle"><input type="checkbox" id="t-talk"> Talking</label>
+        <label class="toggle"><input type="checkbox" id="t-talk"> <span id="talk-label">Talking</span></label>
         <label class="toggle"><input type="checkbox" id="t-life"> Blink and glance</label>
-        <label class="toggle"><input type="checkbox" id="t-smooth"> Smooth fur</label>
+        <label class="toggle"><input type="checkbox" id="t-smooth"> <span id="smooth-label">Smooth fur</span></label>
         <label class="toggle"><input type="checkbox" id="t-bones"> Show bones</label>
         <label class="toggle"><input type="checkbox" id="t-spin"> Turntable</label>
       </div>
       <div class="colors">
-        <label class="swatch"><input type="color" id="c-fur"> Fur</label>
-        <label class="swatch"><input type="color" id="c-light"> Muzzle</label>
+        <label class="swatch"><input type="color" id="c-a"> <span id="a-label">Fur</span></label>
+        <label class="swatch"><input type="color" id="c-b"> <span id="b-label">Muzzle</span></label>
         <button type="button" class="ghost" id="c-reset">Reset colours</button>
       </div>
       <p class="stats" id="stats">The VR game uses this same model file and rig.</p>
@@ -112,14 +122,16 @@ html,body{height:auto}
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { parseMonkey } from './rig.js';
+import { parseMonkey, parseStalker } from './rig.js';
 
 {
   const $ = id => document.getElementById(id);
   const stage = $('stage'), canvas = $('view'), loadingEl = $('loading');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DEG = Math.PI / 180;
-  const DEFAULT_COLORS = { fur: '#6e4a52', light: '#d8cdc8' };
+  const { lerp, clamp } = THREE.MathUtils;
+  const ease = k => (1 - Math.cos(Math.PI * clamp(k, 0, 1))) / 2;
+  const MONKEY_HEIGHT = 1.24;   // m: the stage is built for the survivor and grows with a bigger character
 
   // ---------- rail: poses, sliders, toggles ----------
   const pct = v => Math.round(v * 100) + '%';
@@ -127,53 +139,131 @@ import { parseMonkey } from './rig.js';
     const n = Math.round(v * scale);
     return n === 0 ? '0' + unit : (n > 0 ? '+' : '−') + Math.abs(n) + unit;
   };
-  const SLIDERS = [
-    { id: 'mouth', label: 'Mouth open', min: 0, fmt: pct },
-    { id: 'blink', label: 'Eyes shut', min: 0, fmt: pct },
-    { id: 'lookX', label: 'Eyes left/right', min: -1, fmt: v => signed(v, 100, '%') },
-    { id: 'lookY', label: 'Eyes down/up', min: -1, fmt: v => signed(v, 100, '%') },
-    { id: 'headYaw', label: 'Head turn', min: -1, fmt: v => signed(v, 60, '°') },
-    { id: 'headPitch', label: 'Head nod', min: -1, fmt: v => signed(v, 35, '°') },
-    { id: 'fistL', label: 'Left fist', min: 0, fmt: pct },
-    { id: 'fistR', label: 'Right fist', min: 0, fmt: pct },
-  ];
-  // head and eye values: + turns toward the viewer's right when the monkey faces you
-  const POSES = [
-    { id: 'swing', label: 'Arm swing', set: { mouth: 0, blink: 0, lookX: 0, lookY: -0.2, headYaw: 0, headPitch: -0.2, fistL: 1, fistR: 1 } },
-    { id: 'stance', label: 'Knuckle stance', set: { mouth: 0, blink: 0, lookX: 0.25, lookY: 0, headYaw: 0.2, headPitch: 0, fistL: 1, fistR: 1 } },
-    { id: 'wave', label: 'Wave', set: { mouth: 0.3, blink: 0, lookX: -0.35, lookY: 0.15, headYaw: -0.3, headPitch: 0.12, fistL: 1, fistR: 0 } },
-    { id: 'roar', label: 'Roar', set: { mouth: 1, blink: 0.45, lookX: 0, lookY: 0.4, headYaw: 0, headPitch: 0.55, fistL: 1, fistR: 1 } },
-    { id: 'bind', label: 'Bind pose', set: { mouth: 0, blink: 0, lookX: 0, lookY: 0, headYaw: 0, headPitch: 0, fistL: 0, fistR: 0 } },
-  ];
+  const SLIDERS = {
+    mouth: { label: 'Mouth open', min: 0, fmt: pct },
+    glow: { label: 'Eye glow', min: 0, fmt: pct },
+    blink: { label: 'Eyes shut', min: 0, fmt: pct },
+    lookX: { label: 'Eyes left/right', min: -1, fmt: v => signed(v, 100, '%') },
+    lookY: { label: 'Eyes down/up', min: -1, fmt: v => signed(v, 100, '%') },
+    headYaw: { label: 'Head turn', min: -1, fmt: v => signed(v, 60, '°') },
+    headPitch: { label: 'Head nod', min: -1, fmt: v => signed(v, 35, '°') },
+    fistL: { label: 'Left fist', min: 0, fmt: pct },
+    fistR: { label: 'Right fist', min: 0, fmt: pct },
+  };
+  // each character's own stage: the survivor's green daytime clearing, the Stalker's purple night fog and ruins
+  const THEMES = {
+    day: {
+      sky: ['#dbe6d8', '#a7bcae', '#6d8574'], fog: '#a7bcae', fogNear: 3.2, fogFar: 13,
+      hemi: ['#e8f0e4', '#30402f', 1.15], key: ['#fff3df', 2.1], rim: ['#d6f0ff', 1.0],
+      ground: '#566f5a', clearing: '#6c8467', bark: '#33423a', leaf: '#3f5c46', fern: '#4c6b4f', ruins: false,
+    },
+    night: {
+      sky: ['#8f7fb8', '#4f4272', '#241c38'], fog: '#4f4272', fogNear: 3.6, fogFar: 13,
+      hemi: ['#cfc3f5', '#251d36', 1.3], key: ['#ddd2ff', 2.0], rim: ['#ffa6dc', 1.7],
+      ground: '#3d3353', clearing: '#4a3f62', bark: '#2a2238', leaf: '#33294a', fern: '#3f3459', ruins: true,
+    },
+  };
+  // head and eye values: + turns toward the viewer's right when the character faces you
+  // framing: camera aim height, and the half height and half width to keep in view, at the survivor's size
+  const CHARS = {
+    survivor: {
+      title: 'Survivor monkey',
+      lede: 'Your sketch, built in Blender and rigged with 34 bones: spine, neck, head, jaw, eyes, arms and three-joint fingers. Pick a pose or move the sliders.',
+      name: 'the survivor monkey',
+      file: () => import('./models/monkey-glb.js'), parse: parseMonkey,
+      play: 'https://ackp8781.github.io/ape-baseplate/?as=survivor',
+      store: 'monkeyColors',
+      colors: [{ key: 'fur', label: 'Fur', def: '#6e4a52' }, { key: 'face', label: 'Muzzle', def: '#d8cdc8' }],
+      face: 'Face and hands', talk: 'Talking', smooth: 'Smooth fur',
+      sliders: ['mouth', 'blink', 'lookX', 'lookY', 'headYaw', 'headPitch', 'fistL', 'fistR'],
+      poses: [
+        { id: 'swing', label: 'Arm swing', set: { mouth: 0, blink: 0, lookX: 0, lookY: -0.2, headYaw: 0, headPitch: -0.2, fistL: 1, fistR: 1 } },
+        { id: 'stance', label: 'Knuckle stance', set: { mouth: 0, blink: 0, lookX: 0.25, lookY: 0, headYaw: 0.2, headPitch: 0, fistL: 1, fistR: 1 } },
+        { id: 'wave', label: 'Wave', set: { mouth: 0.3, blink: 0, lookX: -0.35, lookY: 0.15, headYaw: -0.3, headPitch: 0.12, fistL: 1, fistR: 0 } },
+        { id: 'roar', label: 'Roar', set: { mouth: 1, blink: 0.45, lookX: 0, lookY: 0.4, headYaw: 0, headPitch: 0.55, fistL: 1, fistR: 1 } },
+        { id: 'bind', label: 'Bind pose', set: { mouth: 0, blink: 0, lookX: 0, lookY: 0, headYaw: 0, headPitch: 0, fistL: 0, fistR: 0 } },
+      ],
+      framing: { y: 0.5, v: 0.75, h: 0.85 },
+      theme: THEMES.day,
+    },
+    stalker: {
+      title: 'The Stalker',
+      lede: 'Your concept sheet, built in Blender and rigged with 37 bones: spine, neck, head, glowing eyes, club arms, two-joint fingers and legs that keep their feet planted. Pick a pose or move the sliders.',
+      name: 'the Stalker',
+      file: () => import('./models/stalker-glb.js'), parse: parseStalker,
+      play: 'https://ackp8781.github.io/ape-baseplate/?as=stalker',
+      store: 'stalkerColors',
+      colors: [{ key: 'skin', label: 'Skin', def: '#563341' }, { key: 'eyes', label: 'Eyes', def: '#fff3ec' }],
+      face: 'Eyes and hands', talk: 'Eyes flare', smooth: 'Smooth skin',
+      sliders: ['glow', 'blink', 'lookX', 'lookY', 'headYaw', 'headPitch', 'fistL', 'fistR'],
+      poses: [
+        { id: 'creep', label: 'Creep', set: { glow: 0.35, blink: 0.25, lookX: 0, lookY: 0, headYaw: 0.15, headPitch: 0.05, fistL: 1, fistR: 1 } },
+        { id: 'grab', label: 'Grab', set: { glow: 0.8, blink: 0, lookX: 0, lookY: -0.25, headYaw: 0, headPitch: -0.3, fistL: 0.3, fistR: 0.3 } },
+        { id: 'tear', label: 'Tear apart', set: { glow: 1, blink: 0.4, lookX: 0, lookY: -0.3, headYaw: 0, headPitch: -0.35, fistL: 1, fistR: 1 } },
+        { id: 'smash', label: 'Smash', set: { glow: 1, blink: 0.5, lookX: 0, lookY: -0.4, headYaw: 0, headPitch: -0.4, fistL: 1, fistR: 1 } },
+        { id: 'bind', label: 'Bind pose', set: { glow: 0.5, blink: 0, lookX: 0, lookY: 0, headYaw: 0, headPitch: 0, fistL: 0, fistR: 0 } },
+      ],
+      framing: { y: 0.5, v: 1.0, h: 1.05 },   // its arms and head reach out toward the camera
+      theme: THEMES.night,
+    },
+  };
   const TOGGLES = ['talk', 'life', 'smooth', 'bones', 'spin'];
-  const state = { pose: 'swing', talk: true, life: true, smooth: false, bones: false, spin: false, ...DEFAULT_COLORS, ...POSES[0].set };
-  try {
-    const saved = JSON.parse(localStorage.getItem('monkeyColors') || '{}');
-    if (saved.fur) state.fur = saved.fur;
-    if (saved.face) state.light = saved.face;
-    if (typeof saved.smooth === 'boolean') state.smooth = saved.smooth;
-  } catch (e) { /* storage blocked: keep defaults */ }
+  const SHARED = ['bones', 'spin'];        // these stay as they are when you switch character
+  const view = { bones: false, spin: false };
+  const states = {};
+  for (const [id, C] of Object.entries(CHARS)) {
+    const st = { pose: C.poses[0].id, talk: true, life: true, smooth: false, a: C.colors[0].def, b: C.colors[1].def, ...C.poses[0].set };
+    try {
+      // the same colours the game uses for this character
+      const saved = JSON.parse(localStorage.getItem(C.store) || '{}');
+      if (saved[C.colors[0].key]) st.a = saved[C.colors[0].key];
+      if (saved[C.colors[1].key]) st.b = saved[C.colors[1].key];
+      if (typeof saved.smooth === 'boolean') st.smooth = saved.smooth;
+    } catch (e) { /* storage blocked: keep defaults */ }
+    states[id] = st;
+  }
+  const params = new URLSearchParams(location.search);
+  let cur = params.get('as');
+  if (!CHARS[cur]) {
+    try { cur = localStorage.getItem('viewerCharacter'); } catch (e) { /* storage blocked */ }
+  }
+  if (!CHARS[cur]) cur = 'survivor';
+  const flag = k => SHARED.includes(k) ? view[k] : states[cur][k];
   const saveColors = () => {
-    try { localStorage.setItem('monkeyColors', JSON.stringify({ fur: state.fur, face: state.light, smooth: state.smooth })); } catch (e) { /* ignore */ }
+    const C = CHARS[cur], st = states[cur];
+    try { localStorage.setItem(C.store, JSON.stringify({ [C.colors[0].key]: st.a, [C.colors[1].key]: st.b, smooth: st.smooth })); } catch (e) { /* ignore */ }
   };
 
-  $('poses').innerHTML = POSES.map(p => `<button type="button" class="chip" id="pose-${p.id}" data-pose="${p.id}">${p.label}</button>`).join('');
-  $('sliders').innerHTML = SLIDERS.map(s => `<div class="slider"><label for="s-${s.id}">${s.label}</label><output id="o-${s.id}" for="s-${s.id}"></output><input type="range" id="s-${s.id}" min="${s.min}" max="1" step="0.01"></div>`).join('');
-
   const paintRange = el => el.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
+  function buildRail() {
+    const C = CHARS[cur];
+    $('poses').innerHTML = C.poses.map(p => `<button type="button" class="chip" id="pose-${p.id}" data-pose="${p.id}">${p.label}</button>`).join('');
+    $('sliders').innerHTML = C.sliders.map(id => `<div class="slider"><label for="s-${id}">${SLIDERS[id].label}</label><output id="o-${id}" for="s-${id}"></output><input type="range" id="s-${id}" min="${SLIDERS[id].min}" max="1" step="0.01"></div>`).join('');
+    $('title').textContent = C.title;
+    $('lede').textContent = C.lede;
+    $('play').href = C.play;
+    $('face-title').textContent = C.face;
+    $('talk-label').textContent = C.talk;
+    $('smooth-label').textContent = C.smooth;
+    $('a-label').textContent = C.colors[0].label;
+    $('b-label').textContent = C.colors[1].label;
+    canvas.setAttribute('aria-label', '3D view of ' + C.name);
+    for (const b of $('chars').querySelectorAll('[data-char]')) b.setAttribute('aria-pressed', String(b.dataset.char === cur));
+    syncUI();
+  }
   function syncUI() {
-    for (const s of SLIDERS) {
-      const el = $('s-' + s.id);
-      el.value = state[s.id];
-      $('o-' + s.id).textContent = s.fmt(state[s.id]);
+    const C = CHARS[cur], st = states[cur];
+    for (const id of C.sliders) {
+      const el = $('s-' + id);
+      el.value = st[id];
+      $('o-' + id).textContent = SLIDERS[id].fmt(st[id]);
       paintRange(el);
     }
-    for (const p of POSES) $('pose-' + p.id).setAttribute('aria-pressed', String(state.pose === p.id));
-    for (const k of TOGGLES) $('t-' + k).checked = state[k];
-    $('c-fur').value = state.fur;
-    $('c-light').value = state.light;
+    for (const p of C.poses) $('pose-' + p.id).setAttribute('aria-pressed', String(st.pose === p.id));
+    for (const k of TOGGLES) $('t-' + k).checked = flag(k);
+    $('c-a').value = st.a;
+    $('c-b').value = st.b;
   }
-  syncUI();
 
   // ---------- stage ----------
   let renderer;
@@ -189,18 +279,12 @@ import { parseMonkey } from './rig.js';
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const FOG = '#a7bcae';
-  {
-    const c = document.createElement('canvas');
-    c.width = 2; c.height = 256;
-    const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#dbe6d8'); grad.addColorStop(0.6, FOG); grad.addColorStop(1, '#6d8574');
-    g.fillStyle = grad; g.fillRect(0, 0, 2, 256);
-    const sky = new THREE.CanvasTexture(c);
-    sky.colorSpace = THREE.SRGBColorSpace;
-    scene.background = sky;
-  }
-  scene.fog = new THREE.Fog(FOG, 3.2, 13);
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 2; skyCanvas.height = 256;
+  const sky = new THREE.CanvasTexture(skyCanvas);
+  sky.colorSpace = THREE.SRGBColorSpace;
+  scene.background = sky;
+  scene.fog = new THREE.Fog('#a7bcae', 3.2, 13);
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
   camera.position.set(1.35, 1.1, 2.4);
@@ -211,75 +295,154 @@ import { parseMonkey } from './rig.js';
   controls.maxDistance = 4.5;
   controls.maxPolarAngle = Math.PI * 0.53;
   controls.autoRotateSpeed = 1.2;
-  // until the person moves the camera, keep the whole monkey in view at any stage shape
-  let framed = true;
+  // until the person moves the camera, keep the whole character in view at any stage shape
+  let framed = true, size = 1, framing = CHARS[cur].framing;   // size: the character's height over the survivor's
   const VIEW_DIR = new THREE.Vector3(1.35, 0.6, 2.4).normalize();
   const frame = () => {
     const tanV = Math.tan(camera.fov * DEG / 2), tanH = tanV * camera.aspect;
-    const d = Math.max(0.75 / tanV, 0.85 / tanH);
+    const d = Math.max(framing.v * size / tanV, framing.h * size / tanH);
     camera.position.copy(controls.target).addScaledVector(VIEW_DIR, Math.min(d, controls.maxDistance));
   };
   controls.addEventListener('start', () => {
     framed = false;
-    if (!state.spin) return;
-    state.spin = false;
+    if (!view.spin) return;
+    view.spin = false;
     $('t-spin').checked = false;
   });
 
-  scene.add(new THREE.HemisphereLight('#e8f0e4', '#30402f', 1.15));
+  const hemi = new THREE.HemisphereLight('#e8f0e4', '#30402f', 1.15);
+  scene.add(hemi);
   const key = new THREE.DirectionalLight('#fff3df', 2.1);
-  key.position.set(2.2, 3.6, 2.8);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: 0.5, far: 10 });
   key.shadow.normalBias = 0.02;
   scene.add(key);
   const rim = new THREE.DirectionalLight('#d6f0ff', 1.0);
-  rim.position.set(-2.4, 2.2, -3);
   scene.add(rim);
 
   // foggy forest clearing: seeded so it is the same every visit
+  const env = new THREE.Group();
+  scene.add(env);
+  const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true, ...extra });
+  const mats = {
+    ground: flat('#566f5a'), clearing: flat('#6c8467', { polygonOffset: true, polygonOffsetFactor: -1 }),
+    bark: flat('#33423a'), leaf: flat('#3f5c46'), fern: flat('#4c6b4f'), stone: flat('#5d5373'),
+  };
+  // the Stalker's ruins stand behind it in the first view; no tree grows on them
+  const RUIN_SPOTS = [[-2.2, -5.4], [-4.4, -4.1], [-3.3, -4.75], [-0.3, -6.3], [-5.8, -2.0]];
+  const ruins = new THREE.Group();
+  const ferns = [];      // ground cover keeps its size when the stage grows
   {
     let seed = 7;
     const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true, ...extra });
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 64), flat('#566f5a'));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 64), mats.ground);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
-    scene.add(ground);
-    const clearing = new THREE.Mesh(new THREE.CircleGeometry(1.3, 48), flat('#6c8467', { polygonOffset: true, polygonOffsetFactor: -1 }));
+    env.add(ground);
+    const clearing = new THREE.Mesh(new THREE.CircleGeometry(1.3, 48), mats.clearing);
     clearing.rotation.x = -Math.PI / 2;
     clearing.receiveShadow = true;
-    scene.add(clearing);
-    const bark = flat('#33423a'), leaf = flat('#3f5c46'), fern = flat('#4c6b4f');
+    env.add(clearing);
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 9, 7).translate(0, 4.5, 0);
     const bushGeo = new THREE.IcosahedronGeometry(0.5, 0);
     const fernGeo = new THREE.ConeGeometry(0.12, 0.36, 5).translate(0, 0.18, 0);
     for (let i = 0; i < 28; i++) {
       const a = rnd() * Math.PI * 2, r = 4.8 + rnd() * 8;
-      const t = new THREE.Mesh(trunkGeo, bark);
-      t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const clear = RUIN_SPOTS.every(([rx, rz]) => Math.hypot(x - rx, z - rz) > 1.3);
+      const t = new THREE.Mesh(trunkGeo, mats.bark);
+      t.position.set(x, 0, z);
       t.scale.setScalar(0.7 + rnd() * 0.9);
       t.rotation.y = rnd() * 3;
-      scene.add(t);
+      if (clear) env.add(t);
       if (rnd() < 0.7) {
-        const b = new THREE.Mesh(bushGeo, leaf);
+        const b = new THREE.Mesh(bushGeo, mats.leaf);
         b.position.set(Math.cos(a + 0.15) * (r - 0.7), 0.15, Math.sin(a + 0.15) * (r - 0.7));
         b.scale.set(1 + rnd(), 0.6 + rnd() * 0.5, 1 + rnd());
-        scene.add(b);
+        if (clear) env.add(b);
       }
     }
     for (let i = 0; i < 46; i++) {
       const a = rnd() * Math.PI * 2, r = 1.5 + rnd() * 2.8;
-      const f = new THREE.Mesh(fernGeo, fern);
+      const f = new THREE.Mesh(fernGeo, mats.fern);
       f.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-      f.scale.setScalar(0.6 + rnd());
+      f.userData.size = 0.6 + rnd();
+      f.scale.setScalar(f.userData.size);
       f.rotation.set((rnd() - 0.5) * 0.5, rnd() * 3, (rnd() - 0.5) * 0.5);
-      scene.add(f);
+      env.add(f);
+      ferns.push(f);
     }
+    // ruins: two pillars under a lintel, a broken pillar, a fallen drum, rubble
+    const pillar = (x, z, h, tiltX = 0, tiltZ = 0) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, h, 8).translate(0, h / 2, 0), mats.stone);
+      p.position.set(x, 0, z);
+      p.rotation.set(tiltX, 0.3, tiltZ);
+      ruins.add(p);
+    };
+    pillar(-2.2, -5.4, 2.6);
+    pillar(-4.4, -4.1, 2.6);
+    pillar(-0.3, -6.3, 1.2, 0.1, -0.08);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.42, 0.62), mats.stone);
+    lintel.position.set(-3.3, 2.81, -4.75);
+    lintel.rotation.set(0, -Math.atan2(1.3, -2.2), 0.05);
+    ruins.add(lintel);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.5, 8), mats.stone);
+    drum.position.set(-5.8, 0.34, -2.0);
+    drum.rotation.set(0, 0.6, Math.PI / 2);
+    ruins.add(drum);
+    for (const [x, z, s] of [[-2.9, -4.2, 0.5], [-1.5, -4.7, 0.34], [-4.9, -3.1, 0.42], [-0.9, -5.6, 0.3]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.7, s * 0.9), mats.stone);
+      b.position.set(x, s * 0.35, z);
+      b.rotation.set(0.1, x * 1.7, 0.05);
+      ruins.add(b);
+    }
+    env.add(ruins);
   }
 
-  const fit = () => {
+  let theme = null;
+  function applyTheme(T) {
+    if (theme === T) return;
+    theme = T;
+    const g = skyCanvas.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, T.sky[0]); grad.addColorStop(0.6, T.sky[1]); grad.addColorStop(1, T.sky[2]);
+    g.fillStyle = grad; g.fillRect(0, 0, 2, 256);
+    sky.needsUpdate = true;
+    scene.fog.color.set(T.fog);
+    scene.fog.near = T.fogNear * size;
+    scene.fog.far = T.fogFar * size;
+    hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2];
+    key.color.set(T.key[0]); key.intensity = T.key[1];
+    rim.color.set(T.rim[0]); rim.intensity = T.rim[1];
+    for (const k of ['ground', 'clearing', 'bark', 'leaf', 'fern']) mats[k].color.set(T[k]);
+    ruins.visible = T.ruins;
+    stage.style.background = T.fog;
+  }
+
+  // the stage, lights, fog and camera grow with the character, so each one fills the view the same way
+  const offset = new THREE.Vector3();
+  function scaleStage(k) {
+    offset.copy(camera.position).sub(controls.target).multiplyScalar(k / size);
+    size = k;
+    env.scale.setScalar(k);
+    for (const f of ferns) f.scale.setScalar(f.userData.size / k);
+    scene.fog.near = theme.fogNear * k;
+    scene.fog.far = theme.fogFar * k;
+    key.position.set(2.2, 3.6, 2.8).multiplyScalar(k);
+    Object.assign(key.shadow.camera, { left: -1.6 * k, right: 1.6 * k, top: 1.6 * k, bottom: -1.6 * k, near: 0.5 * k, far: 10 * k });
+    key.shadow.camera.updateProjectionMatrix();
+    rim.position.set(-2.4, 2.2, -3).multiplyScalar(k);
+    controls.minDistance = 0.7 * k;
+    controls.maxDistance = 4.5 * k;
+    camera.far = 50 * k;
+    camera.updateProjectionMatrix();
+    controls.target.set(0, framing.y * k, 0);
+    if (framed) frame();
+    else camera.position.copy(controls.target).add(offset);
+  }
+  applyTheme(CHARS[cur].theme);
+  scaleStage(1);
+
+  const fitStage = () => {
     const w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
@@ -287,119 +450,139 @@ import { parseMonkey } from './rig.js';
     camera.updateProjectionMatrix();
     if (framed) frame();
   };
-  const stageObserver = new ResizeObserver(fit);
+  const stageObserver = new ResizeObserver(fitStage);
   stageObserver.observe(stage);
-  fit();
+  fitStage();
 
-  // ---------- the monkey ----------
-  let monkey = null, skeleton = null, joints = [];
+  // ---------- the characters ----------
   const kb = n => Math.round(n / 1024).toLocaleString();
-  let fileBytes = 0;
-  // the model's bytes come as a JS module (models/monkey-glb.js), so any static host can serve them
-  import('./models/monkey-glb.js').then(mod => {
-    const bytes = Uint8Array.from(atob(mod.default), c => c.charCodeAt(0));
-    fileBytes = bytes.byteLength;
-    return parseMonkey(bytes.buffer);
-  }).then(m => {
-    monkey = m;
-    scene.add(m.root);
-    const box = new THREE.Box3().setFromObject(m.model);
-    m.root.rotation.y = Math.PI;           // face the camera
-    m.root.position.y = -box.min.y;        // stand on the ground
-    m.setColors(state.fur, state.light);
-    m.setSmooth(state.smooth);
+  const jointGeo = new THREE.SphereGeometry(0.011, 10, 8);
+  const jointMat = new THREE.MeshBasicMaterial({ color: '#f4ffd6', depthTest: false, transparent: true, fog: false });
+  const loads = {};
+  let active = null, wanted = null;
 
-    skeleton = new THREE.SkeletonHelper(m.model);
-    skeleton.material.vertexColors = false;
-    skeleton.material.color.set('#c8ec6c');
-    skeleton.material.needsUpdate = true;
-    skeleton.renderOrder = 9;
-    scene.add(skeleton);
-    const jointGeo = new THREE.SphereGeometry(0.011, 10, 8);
-    const jointMat = new THREE.MeshBasicMaterial({ color: '#f4ffd6', depthTest: false, transparent: true, fog: false });
-    joints = m.bones.map(b => {
-      const j = new THREE.Mesh(jointGeo, jointMat);
-      j.renderOrder = 10;
-      j.userData.bone = b;
-      scene.add(j);
-      return j;
+  function load(id) {
+    if (loads[id]) return loads[id];
+    const C = CHARS[id];
+    let fileBytes = 0;
+    // the model's bytes come as a JS module (models/*-glb.js), so any static host can serve them
+    loads[id] = C.file().then(mod => {
+      const bytes = Uint8Array.from(atob(mod.default), c => c.charCodeAt(0));
+      fileBytes = bytes.byteLength;
+      return C.parse(bytes.buffer);
+    }).then(rig => {
+      const group = new THREE.Group();
+      group.visible = false;
+      rig.root.rotation.y = Math.PI;              // face the camera
+      rig.root.position.y = rig.groundOffset;     // stand on the ground
+      group.add(rig.root);
+      const box = new THREE.Box3().setFromObject(rig.model);
+      const k = (box.max.y - box.min.y) / MONKEY_HEIGHT;
+      const skeleton = new THREE.SkeletonHelper(rig.model);
+      skeleton.material.vertexColors = false;
+      skeleton.material.color.set('#c8ec6c');
+      skeleton.material.needsUpdate = true;
+      skeleton.renderOrder = 9;
+      group.add(skeleton);
+      const joints = rig.bones.map(b => {
+        const j = new THREE.Mesh(jointGeo, jointMat);
+        j.scale.setScalar(k);
+        j.renderOrder = 10;
+        j.userData.bone = b;
+        group.add(j);
+        return j;
+      });
+      scene.add(group);
+      return { id, rig, group, skeleton, joints, fileBytes, k };
     });
-    loadingEl.remove();
-    $('stats').textContent = `${Math.round(m.triangles).toLocaleString()} triangles, ${m.bones.length} bones, ${kb(fileBytes)} KB file. The VR game uses this same model and rig.`;
-  }).catch(err => {
-    loadingEl.textContent = 'The model did not load: ' + (err && err.message ? err.message : String(err));
-    loadingEl.classList.add('error');
-  });
+    loads[id].catch(() => { delete loads[id]; });   // the next try loads it again
+    return loads[id];
+  }
+
+  function showMessage(text, error = false) {
+    loadingEl.textContent = text;
+    loadingEl.classList.toggle('error', error);
+    loadingEl.hidden = !text;
+  }
+
+  function choose(id) {
+    cur = id;
+    try { localStorage.setItem('viewerCharacter', id); } catch (e) { /* storage blocked */ }
+    if (params.has('as')) {
+      try {
+        const u = new URL(location.href);
+        u.searchParams.set('as', id);
+        history.replaceState(null, '', u);
+      } catch (e) { /* leave the address as it is */ }
+    }
+    buildRail();
+    applyTheme(CHARS[id].theme);
+    if (active) active.group.visible = false;
+    active = null;
+    wanted = id;
+    showMessage('Loading model');
+    $('stats').textContent = 'The VR game uses this same model file and rig.';
+    load(id).then(rec => {
+      if (wanted !== id) return;
+      showMessage('');
+      const st = states[id];
+      rec.rig.setColors(st.a, st.b);
+      rec.rig.setSmooth(st.smooth);
+      framing = CHARS[id].framing;
+      scaleStage(rec.k);
+      rec.group.visible = true;
+      active = rec;
+      $('stats').textContent = `${Math.round(rec.rig.triangles).toLocaleString()} triangles, ${rec.rig.bones.length} bones, ${kb(rec.fileBytes)} KB file. The VR game uses this same model and rig.`;
+    }).catch(err => {
+      if (wanted !== id) return;
+      showMessage('The model did not load: ' + (err && err.message ? err.message : String(err)), true);
+    });
+  }
 
   // ---------- rail events ----------
+  $('chars').addEventListener('click', e => {
+    const b = e.target.closest('[data-char]');
+    if (b && b.dataset.char !== cur) choose(b.dataset.char);
+  });
   $('poses').addEventListener('click', e => {
     const b = e.target.closest('[data-pose]');
     if (!b) return;
-    const p = POSES.find(x => x.id === b.dataset.pose);
-    state.pose = p.id;
-    Object.assign(state, p.set);
+    const st = states[cur], p = CHARS[cur].poses.find(x => x.id === b.dataset.pose);
+    st.pose = p.id;
+    Object.assign(st, p.set);
     syncUI();
   });
   $('sliders').addEventListener('input', e => {
-    const s = SLIDERS.find(x => 's-' + x.id === e.target.id);
-    if (!s) return;
-    state[s.id] = +e.target.value;
-    $('o-' + s.id).textContent = s.fmt(state[s.id]);
+    const id = e.target.id.slice(2);
+    if (!e.target.id.startsWith('s-') || !SLIDERS[id]) return;
+    states[cur][id] = +e.target.value;
+    $('o-' + id).textContent = SLIDERS[id].fmt(states[cur][id]);
     paintRange(e.target);
   });
   for (const k of TOGGLES) $('t-' + k).addEventListener('change', e => {
-    state[k] = e.target.checked;
-    if (k === 'smooth') { monkey?.setSmooth(state.smooth); saveColors(); }
+    if (SHARED.includes(k)) view[k] = e.target.checked;
+    else states[cur][k] = e.target.checked;
+    if (k === 'smooth') { active?.rig.setSmooth(states[cur].smooth); saveColors(); }
   });
-  $('c-fur').addEventListener('input', e => { state.fur = e.target.value; monkey?.setColors(state.fur, null); saveColors(); });
-  $('c-light').addEventListener('input', e => { state.light = e.target.value; monkey?.setColors(null, state.light); saveColors(); });
+  $('c-a').addEventListener('input', e => { states[cur].a = e.target.value; active?.rig.setColors(states[cur].a, null); saveColors(); });
+  $('c-b').addEventListener('input', e => { states[cur].b = e.target.value; active?.rig.setColors(null, states[cur].b); saveColors(); });
   $('c-reset').addEventListener('click', () => {
-    Object.assign(state, DEFAULT_COLORS);
-    monkey?.setColors(state.fur, state.light);
+    const C = CHARS[cur], st = states[cur];
+    st.a = C.colors[0].def;
+    st.b = C.colors[1].def;
+    active?.rig.setColors(st.a, st.b);
     saveColors();
     syncUI();
   });
 
   // ---------- posing ----------
-  const v = new THREE.Vector3(), turn = new THREE.Quaternion(), e = new THREE.Euler();
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), w2 = new THREE.Vector3(), turn = new THREE.Quaternion(), e = new THREE.Euler();
   const life = { blinkAt: 1.2, blinkLeft: 0, look: new THREE.Vector2(), lookTo: new THREE.Vector2(), lookAt: 0.8 };
   const BLINK = 0.16;
 
-  function poseArms(t) {
-    if (state.pose === 'bind') return;
-    for (const side of ['L', 'R']) {
-      const A = monkey.arms[side], s = side === 'L' ? -1 : 1;   // monkey's own frame: faces -Z, its left is -X
-      v.copy(A.fistRest);
-      v.y += 0.035;                                         // a fist sits a little higher than a flat hand
-      e.set(0, 0, 0, 'ZYX');
-      if (state.pose === 'stance') {
-        v.z += 0.03;
-      } else if (state.pose === 'swing') {
-        const ph = (t * 0.8 + (s > 0 ? 0.5 : 0)) % 1;      // plant, push back along the ground, lift, swing forward
-        if (ph < 0.55) {
-          v.z += THREE.MathUtils.lerp(-0.2, 0.2, ph / 0.55);
-        } else {
-          const k = (ph - 0.55) / 0.45, arc = Math.sin(Math.PI * k);
-          v.z += THREE.MathUtils.lerp(0.2, -0.2, (1 - Math.cos(Math.PI * k)) / 2);
-          v.y += arc * 0.34;
-          v.x += s * arc * 0.05;
-          e.x = -0.55 * arc;
-        }
-      } else if (state.pose === 'wave' && side === 'R') {
-        const w = Math.sin(t * 6.5);
-        v.copy(A.shoulderRest).add({ x: 0.3 + 0.05 * w, y: 0.4, z: -0.16 });
-        e.set(1.35, 0, 0.35 * w, 'ZYX');
-      } else if (state.pose === 'roar') {
-        v.copy(A.shoulderRest).add({ x: s * 0.16, y: 0.48, z: 0.02 });
-        e.set(1.25, 0, -s * 0.25, 'ZYX');
-      }
-      monkey.reachLocal(side, v, turn.setFromEuler(e));
-    }
-  }
-
-  function poseFace(t, dt) {
-    let blink = state.blink, lx = state.lookX, ly = state.lookY, mouth = state.mouth;
-    if (state.life && !still) {
+  function poseFace(rig, st, t, dt) {
+    let blink = st.blink, lx = st.lookX, ly = st.lookY;
+    if (st.life && !still) {
       if (t > life.blinkAt) { life.blinkLeft = BLINK; life.blinkAt = t + 2 + Math.random() * 3.5; }
       if (life.blinkLeft > 0) {
         life.blinkLeft = Math.max(0, life.blinkLeft - dt);
@@ -413,30 +596,146 @@ import { parseMonkey } from './rig.js';
       lx += life.look.x;
       ly += life.look.y;
     }
-    if (state.talk && !still) mouth = Math.max(mouth, Math.max(0, Math.sin(t * 9.3) * Math.sin(t * 2.1 + 0.7)) * 0.9);
-    monkey.turnHead(state.headYaw * 60 * DEG, state.headPitch * 35 * DEG);
-    monkey.mouth(mouth);
-    monkey.eyesLook(THREE.MathUtils.clamp(lx, -1, 1) * 0.45, THREE.MathUtils.clamp(ly, -1, 1) * 0.35, blink);
+    // talking opens the survivor's mouth and flares the Stalker's eyes, as the mic does in the game
+    const talk = st.talk && !still ? Math.max(0, Math.sin(t * 9.3) * Math.sin(t * 2.1 + 0.7)) * 0.9 : 0;
+    rig.turnHead(st.headYaw * 60 * DEG, st.headPitch * 35 * DEG);
+    if (rig.setGlow) rig.setGlow(Math.max(st.glow, talk));
+    else rig.mouth(Math.max(st.mouth, talk));
+    rig.eyesLook(clamp(lx, -1, 1) * 0.45, clamp(ly, -1, 1) * 0.35, blink);
   }
+
+  function poseArms(rig, st, t) {
+    if (st.pose === 'bind') return;
+    for (const side of ['L', 'R']) {
+      const A = rig.arms[side], s = side === 'L' ? -1 : 1;   // monkey's own frame: faces -Z, its left is -X
+      v.copy(A.fistRest);
+      v.y += 0.035;                                         // a fist sits a little higher than a flat hand
+      e.set(0, 0, 0, 'ZYX');
+      if (st.pose === 'stance') {
+        v.z += 0.03;
+      } else if (st.pose === 'swing') {
+        const ph = (t * 0.8 + (s > 0 ? 0.5 : 0)) % 1;      // plant, push back along the ground, lift, swing forward
+        if (ph < 0.55) {
+          v.z += lerp(-0.2, 0.2, ph / 0.55);
+        } else {
+          const k = (ph - 0.55) / 0.45, arc = Math.sin(Math.PI * k);
+          v.z += lerp(0.2, -0.2, (1 - Math.cos(Math.PI * k)) / 2);
+          v.y += arc * 0.34;
+          v.x += s * arc * 0.05;
+          e.x = -0.55 * arc;
+        }
+      } else if (st.pose === 'wave' && side === 'R') {
+        const wv = Math.sin(t * 6.5);
+        v.copy(A.shoulderRest).add({ x: 0.3 + 0.05 * wv, y: 0.4, z: -0.16 });
+        e.set(1.35, 0, 0.35 * wv, 'ZYX');
+      } else if (st.pose === 'roar') {
+        v.copy(A.shoulderRest).add({ x: s * 0.16, y: 0.48, z: 0.02 });
+        e.set(1.25, 0, -s * 0.25, 'ZYX');
+      }
+      rig.reachLocal(side, v, turn.setFromEuler(e));
+    }
+  }
+
+  // bend the body forward from the hips (radians, + = forward), the chest taking part of it
+  const sideAxis = new THREE.Vector3(), bendQ = new THREE.Quaternion(), wq = new THREE.Quaternion(), pq = new THREE.Quaternion();
+  function lean(rig, angle) {
+    sideAxis.set(1, 0, 0).applyQuaternion(rig.root.quaternion);   // the character's own right
+    for (const [name, share] of [['spine', 0.6], ['chest', 0.4]]) {
+      const b = rig.bone(name);
+      bendQ.setFromAxisAngle(sideAxis, -angle * share).multiply(b.getWorldQuaternion(wq));
+      b.quaternion.copy(b.parent.getWorldQuaternion(pq).invert().multiply(bendQ));
+      b.updateMatrixWorld(true);
+    }
+  }
+
+  // The Stalker's poses move its whole body: it crouches (bob, m), leans in, and its legs keep the feet planted.
+  function poseStalker(rig, st, t, dt) {
+    let bob = 0, bend = 0, k = 0;
+    if (st.pose === 'creep') {
+      bob = -0.045 * (1 - Math.cos(4 * Math.PI * ((t * 0.5) % 1))) / 2;   // dips as each fist lands
+      bend = 0.06;
+    } else if (st.pose === 'grab') {
+      bend = 0.14 + 0.02 * Math.sin(t * 1.3);
+    } else if (st.pose === 'tear') {
+      // hands meet on the victim, rip apart, hold, come back together
+      const ph = (t / 2.6) % 1;
+      k = ph < 0.3 ? 0 : ph < 0.42 ? ease((ph - 0.3) / 0.12) : ph < 0.72 ? 1 : 1 - ease((ph - 0.72) / 0.28);
+      bend = lerp(0.18, 0.02, k);
+      bob = -0.05 * k;
+    } else if (st.pose === 'smash') {
+      // wind up overhead, slam both fists down, crouch from the impact
+      const ph = (t / 2.2) % 1;
+      k = ph < 0.5 ? ease(ph / 0.5) : ph < 0.6 ? 1 - ((ph - 0.5) / 0.1) ** 2 : 0;
+      bend = lerp(0.3, -0.1, k);
+      bob = ph >= 0.6 && ph < 0.8 ? -0.08 * Math.sin(Math.PI * (ph - 0.6) / 0.2) : 0;
+    }
+    rig.root.position.y = rig.groundOffset + bob;
+    rig.root.updateMatrixWorld(true);
+    lean(rig, bend);
+    poseFace(rig, st, t, dt);
+    if (st.pose === 'bind') return;
+    for (const side of ['L', 'R']) {
+      const A = rig.arms[side], s = side === 'L' ? -1 : 1;   // the Stalker's own frame: faces -Z, its left is -X
+      e.set(0, 0, 0, 'ZYX');
+      if (st.pose === 'creep') {
+        // the survivor's knuckle walk, slower and longer: plant, push back, lift, reach forward
+        const ph = (t * 0.5 + (s > 0 ? 0.5 : 0)) % 1;
+        v.copy(A.fistRest);
+        v.y += 0.05 - bob;                                  // a planted fist stays put while the body dips
+        if (ph < 0.55) {
+          v.z += lerp(-0.3, 0.3, ph / 0.55);
+        } else {
+          const q = (ph - 0.55) / 0.45, arc = Math.sin(Math.PI * q);
+          v.z += lerp(0.3, -0.3, ease(q));
+          v.y += arc * 0.5;
+          v.x += s * arc * 0.08;
+          e.x = -0.6 * arc;
+        }
+      } else if (st.pose === 'grab') {
+        v.copy(A.shoulderRest).add(w.set(s * 0.02, -0.8 + 0.03 * Math.sin(t * 1.3 + s), -1.25));
+        e.set(0.1, 0, -s * 0.85, 'ZYX');                    // palms turned in, ready to close
+      } else if (st.pose === 'tear') {
+        w2.copy(A.shoulderRest).add(w.set(s * 0.75, -0.45, -0.6));               // apart
+        v.copy(A.shoulderRest).add(w.set(-s * 0.3, -0.85, -0.95)).lerp(w2, k);   // together, at a survivor's chest
+        if (k === 1) v.y += 0.015 * Math.sin(t * 40 + s);                        // straining
+        e.set(0.15, 0, -s * 1.25, 'ZYX');
+      } else if (st.pose === 'smash') {
+        w2.copy(A.shoulderRest).add(w.set(-s * 0.22, 0.62, -0.25));              // raised overhead
+        v.copy(A.fistRest).add(w.set(-s * 0.1, 0.03 - bob, 0.1)).lerp(w2, k);     // on the ground
+        e.set(1.9 * k, 0, 0, 'ZYX');
+      }
+      rig.reachLocal(side, v, turn.setFromEuler(e));
+    }
+    rig.stepLegs(dt, 0, null);
+  }
+
+  buildRail();
+  choose(cur);
+  if (params.has('debug')) window.viewer = { camera, controls, scene, states, get size() { return size; }, get active() { return active; } };
 
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = still ? 0.9 : clock.elapsedTime;
-    if (monkey) {
-      monkey.resetPose();
-      poseFace(t, dt);
-      poseArms(t);
-      monkey.grip('L', state.fistL);
-      monkey.grip('R', state.fistR);
-      skeleton.visible = state.bones;
-      if (state.bones) {
-        monkey.root.updateMatrixWorld(true);
-        for (const j of joints) j.userData.bone.getWorldPosition(j.position);
+    if (active) {
+      const rig = active.rig, st = states[active.id];
+      rig.resetPose();
+      if (active.id === 'stalker') {
+        poseStalker(rig, st, t, dt);
+      } else {
+        poseFace(rig, st, t, dt);
+        poseArms(rig, st, t);
       }
-      for (const j of joints) j.visible = state.bones;
+      rig.grip('L', st.fistL);
+      rig.grip('R', st.fistR);
+      active.skeleton.visible = view.bones;
+      if (view.bones) {
+        rig.root.updateMatrixWorld(true);
+        for (const j of active.joints) j.userData.bone.getWorldPosition(j.position);
+      }
+      for (const j of active.joints) j.visible = view.bones;
     }
-    controls.autoRotate = state.spin && !still;
+    controls.autoRotate = view.spin && !still;
     controls.update();
     renderer.render(scene, camera);
   });

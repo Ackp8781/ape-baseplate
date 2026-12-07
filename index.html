@@ -8,43 +8,66 @@
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
 /*
-VOICE: playful jungle-gym, chunky and friendly.
-IDEA: a toy playground baseplate you knuckle-walk across.
-PICTURE: the live 3D scene fills the screen; the gorilla hands sit in front of you.
-COLOUR and TYPE: leaf green ground, sky blue, banana-yellow accent; Lilita One + Nunito.
-LAYOUT: full-bleed canvas, one card bottom-left with how-to, VR button bottom-centre.
+VOICE: playful jungle-gym, chunky and friendly. As the Stalker the same card goes dark and quiet.
+IDEA: a toy playground baseplate you knuckle-walk across; at night it is a foggy hunting ground.
+PICTURE: the live 3D scene fills the screen; your hands sit in front of you.
+COLOUR and TYPE: survivor: leaf green ground, sky blue, banana-yellow accent. Stalker: dusk purple,
+  with the pale glow of its eyes as the accent. Lilita One + Nunito.
+LAYOUT: full-bleed canvas, one card bottom-left with the character switch and how-to, VR button bottom-centre.
 */
 :root{color-scheme:light dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#7ec8f0;font:16px/1.5 Nunito,system-ui,sans-serif}
 canvas{display:block}
-.card{position:fixed;left:16px;bottom:16px;max-width:min(380px,calc(100vw - 32px));background:#1d3b1f;color:#f3f7e8;padding:18px 20px;border-radius:18px;box-shadow:0 8px 0 #10240f}
+.card{position:fixed;left:16px;bottom:16px;max-width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 100px);overflow:auto;background:#1d3b1f;color:#f3f7e8;padding:18px 20px;border-radius:18px;box-shadow:0 8px 0 #10240f}
 .card h1{font:400 32px/1.05 'Lilita One',sans-serif;margin:0 0 8px;color:#ffd84a}
 .card p{margin:0 0 6px;font-size:15px}
 .card kbd{background:#2f5a32;border-radius:6px;padding:1px 6px;font:800 13px Nunito,sans-serif}
 .card a{color:#ffd84a;font-weight:800}
-#status{font-size:13px;opacity:.8;margin-top:8px}
+.pick{display:flex;gap:8px;margin:0 0 10px}
+.pick a{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:12px;background:#2f5a32;color:#f3f7e8;font:800 15px Nunito,sans-serif;text-decoration:none}
+.pick a[aria-current="page"]{background:#ffd84a;color:#1d3b1f}
+#status,#score{font-size:13px;opacity:.8;margin-top:8px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .row label{display:flex;align-items:center;gap:6px;font-size:14px}
 .row input[type=color]{width:44px;height:44px;border:0;padding:0;background:none;cursor:pointer}
 .row input[type=checkbox]{width:22px;height:22px;accent-color:#ffd84a;cursor:pointer}
 #mic{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#ffd84a;color:#1d3b1f;font:800 15px Nunito,sans-serif;cursor:pointer}
 #mic:focus-visible,.row input:focus-visible,.card a:focus-visible{outline:3px solid #ffd84a;outline-offset:2px}
+body.night{background:#150f1f}
+body.night .card{background:#21182c;color:#ece6f5;box-shadow:0 8px 0 #0d0913}
+body.night .card h1,body.night .card a{color:#fff3ec}
+body.night .card kbd,body.night .pick a{background:#3a2d4a;color:#ece6f5}
+body.night .pick a[aria-current="page"],body.night #mic{background:#fff3ec;color:#21182c}
+body.night #mic:focus-visible,body.night .row input:focus-visible,body.night .card a:focus-visible{outline-color:#fff3ec}
+body.night .row input[type=checkbox]{accent-color:#fff3ec}
 @media(max-width:600px){.card{bottom:auto;top:12px}.card h1{font-size:26px}}
 </style>
 </head>
 <body>
 <div class="card">
-  <h1>Ape Baseplate</h1>
-  <p>In VR: push your hands against the ground and sweep them back to move. Fling your arms down and release to jump. Squeeze grip and trigger to make a fist. Stand up straight when you enter; click a thumbstick to measure your height again.</p>
-  <p>On desktop: drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Space</kbd> to hop, hold <kbd>T</kbd> to talk, hold <kbd>G</kbd> to open your hands.</p>
-  <p>Turn the mic on before entering VR so your monkey's mouth moves when you talk. Check it in the mirror, or <a href="viewer.html">see the model up close</a>.</p>
+  <h1 id="title">Ape Baseplate</h1>
+  <nav class="pick" aria-label="Play as">
+    <a id="asSurvivor" href="?as=survivor">Survivor</a>
+    <a id="asStalker" href="?as=stalker">Stalker</a>
+  </nav>
+  <div id="howSurvivor">
+    <p>In VR: push your hands against the ground and sweep them back to move. Fling your arms down and release to jump. Squeeze grip and trigger to make a fist. Stand up straight when you enter; click a thumbstick to measure your height again.</p>
+    <p>On desktop: drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Space</kbd> to hop, hold <kbd>T</kbd> to talk, hold <kbd>G</kbd> to open your hands.</p>
+    <p>Turn the mic on before entering VR so your monkey's mouth moves when you talk. Check it in the mirror, or <a href="viewer.html?as=survivor">see the model up close</a>.</p>
+  </div>
+  <div id="howStalker" hidden>
+    <p>You hunt the survivors. In VR your arms are long: swing them against the ground to run. Squeeze grip next to a survivor to grab it, and let go to throw. Yank hard on an arm or the head to rip it off. Hold the body in one hand and pull a limb away with the other, or grab two limbs and pull them apart to split it in half. Swing your fist into them to punch.</p>
+    <p>On desktop: drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to run, <kbd>Space</kbd> to leap, click to punch, hold <kbd>E</kbd> to grab and let go to throw, <kbd>R</kbd> to rip off a limb, <kbd>F</kbd> to split the one you hold.</p>
+    <p>Turn the mic on and your eyes flare when you make a sound. See yourself in the mirror, or <a href="viewer.html?as=stalker">see the Stalker up close</a>.</p>
+  </div>
   <div class="row">
     <button id="mic" type="button" aria-pressed="false">Turn mic on</button>
-    <label>Fur <input id="furColor" type="color" value="#6e4a52"></label>
-    <label>Muzzle <input id="faceColor" type="color" value="#d8cdc8"></label>
+    <label><span id="colorALabel">Fur</span> <input id="colorA" type="color" value="#6e4a52"></label>
+    <label><span id="colorBLabel">Muzzle</span> <input id="colorB" type="color" value="#d8cdc8"></label>
     <label><input id="smooth" type="checkbox"> Smooth</label>
   </div>
+  <div id="score" hidden></div>
   <div id="status">Loading 3D engine…</div>
 </div>
 <script type="importmap">
@@ -54,21 +77,47 @@ canvas{display:block}
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { loadMonkey } from './rig.js';
+import { loadMonkey, loadStalker, monkeyMaker } from './rig.js';
+import { Blood } from './gore.js';
+import { Survivor } from './bots.js';
+import { Monster } from './monster.js';
+import { pushOut } from './physics.js';
+import { buildNight, plateTexture } from './world.js';
+import { startAudio, listen, sfx } from './sfx.js';
 {
 const statusEl = document.getElementById('status');
+const scoreEl = document.getElementById('score');
 const micBtn = document.getElementById('mic');
-const furInput = document.getElementById('furColor');
-const faceInput = document.getElementById('faceColor');
+const colorA = document.getElementById('colorA');
+const colorB = document.getElementById('colorB');
+
+// ---------- Who you play: the survivor monkey, or the Stalker that hunts survivors ----------
+let AS = new URLSearchParams(location.search).get('as');
+if (!AS) try { AS = localStorage.getItem('apeCharacter'); } catch (e) {}
+const STALKER = AS === 'stalker';
+try { localStorage.setItem('apeCharacter', STALKER ? 'stalker' : 'survivor'); } catch (e) {}
+document.body.classList.toggle('night', STALKER);
+document.getElementById(STALKER ? 'asStalker' : 'asSurvivor').setAttribute('aria-current', 'page');
+document.getElementById('howSurvivor').hidden = STALKER;
+document.getElementById('howStalker').hidden = !STALKER;
+if (STALKER) {
+  document.getElementById('title').textContent = 'The Stalker';
+  document.getElementById('colorALabel').textContent = 'Skin';
+  document.getElementById('colorBLabel').textContent = 'Eyes';
+  document.title = 'The Stalker: Ape Baseplate VR';
+}
 
 // ---------- Tuning ----------
 const GROUND_Y = 0;          // top surface of the baseplate
-const HAND_R = 0.07;         // hand collision radius (m)
 const PLATE = 60;            // baseplate size (m)
 const GRAVITY = -9.8;
-const JUMP_MULT = 1.15;      // velocity multiplier when you let go
-const MAX_SPEED = 6.5;       // m/s cap on fling speed
-const MAX_ARM = 1.0;         // hand can't stretch further than this from head
+const BOTS = 6;              // survivors on the plate when you play the Stalker
+const T = STALKER
+  // the Stalker: long arms (your reach from the chest doubled), big fists, fast
+  ? { handR: 0.1, maxArm: 2.3, armScale: 2, jumpMult: 1.25, maxSpeed: 9, walk: 5.5, hop: 5, stride: 0.4 }
+  : { handR: 0.07, maxArm: 1.0, armScale: 1, jumpMult: 1.15, maxSpeed: 6.5, walk: 3, hop: 4, stride: 0.22 };
+// handR: hand collision radius (m); maxArm: how far a hand can be from the head (m);
+// jumpMult: velocity multiplier when you let go; maxSpeed: cap on fling speed (m/s)
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -84,38 +133,28 @@ scene.fog = new THREE.Fog(0x7ec8f0, 30, 90);
 
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 200);
 const rig = new THREE.Group();           // the player; moved by locomotion
-const tracked = new THREE.Group();       // your head and controllers; in VR it shifts so your eyes sit at the monkey's eye height
+const tracked = new THREE.Group();       // your head and controllers; in VR it shifts so your eyes sit at the character's eye height
 rig.add(tracked);
 tracked.add(camera);
 scene.add(rig);
-let deskEye = 1.1;                       // the monkey's eye height when its fists rest on the ground; set from the model
+let deskEye = STALKER ? 1.55 : 1.1;      // the character's eye height when its fists rest on the ground; set from the model
 camera.position.set(0, deskEye, 0);      // desktop head height
 let calibrate = false;                   // VR: measure your real eye height on the next frame
 
-scene.add(new THREE.HemisphereLight(0xdff3ff, 0x3a6b2a, 1.1));
+const hemi = new THREE.HemisphereLight(0xdff3ff, 0x3a6b2a, 1.1);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-sun.position.set(12, 20, 8);
+const SUN_FROM = new THREE.Vector3(12, 20, 8);
+sun.position.copy(SUN_FROM);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 });
-scene.add(sun);
+scene.add(sun, sun.target);
 
-// ---------- Baseplate (studded-look grid texture drawn on a canvas) ----------
-function plateTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#4caf3f'; g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#3f9634'; g.lineWidth = 4; g.strokeRect(0, 0, 128, 128);
-  g.fillStyle = '#58bf4a'; g.beginPath(); g.arc(64, 64, 26, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#6fd261'; g.beginPath(); g.arc(58, 58, 12, 0, Math.PI * 2); g.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(PLATE, PLATE);
-  t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+// ---------- Baseplate ----------
 const plate = new THREE.Mesh(
   new THREE.BoxGeometry(PLATE, 1, PLATE),
-  new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.9 })
+  new THREE.MeshStandardMaterial({ map: plateTexture('#4caf3f', '#3f9634', '#58bf4a', '#6fd261', PLATE), roughness: 0.9 })
 );
 plate.position.y = GROUND_Y - 0.5;
 plate.receiveShadow = true;
@@ -123,26 +162,31 @@ scene.add(plate);
 
 // spawn marker so you know where you started
 const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.04, 40),
-  new THREE.MeshStandardMaterial({ color: 0xffd84a }));
+  new THREE.MeshStandardMaterial({ color: STALKER ? 0x3a2d4a : 0xffd84a }));
 pad.position.y = 0.02; pad.receiveShadow = true; scene.add(pad);
 
-// ---------- Player: the survivor monkey (models/monkey.glb, rigged; posing lives in rig.js) ----------
-// Built from the user's survivor sketch: legless, hunched, long heavy arms, faceted fur.
-// Face: eyes set in the fur with a light snout around nose and mouth; chest is plain fur.
-const COLORS = { fur: '#6e4a52', face: '#d8cdc8', smooth: false };
-try { Object.assign(COLORS, JSON.parse(localStorage.getItem('monkeyColors') || '{}')); } catch (e) {}
+// the Stalker hunts at night, in a foggy forest with ruins
+const colliders = STALKER
+  ? buildNight(scene, { plate, hemi, sun, size: PLATE, keepClear: [{ x: 0, z: 0, r: 6 }, { x: 0, z: -4, r: 3 }] }).colliders
+  : [];
+
+// ---------- Player: the survivor monkey or the Stalker (rigged models; posing lives in rig.js) ----------
+const COLOR_KEY = STALKER ? 'stalkerColors' : 'monkeyColors';
+const [KA, KB] = STALKER ? ['skin', 'eyes'] : ['fur', 'face'];
+const COLORS = STALKER ? { skin: '#563341', eyes: '#fff3ec', smooth: false } : { fur: '#6e4a52', face: '#d8cdc8', smooth: false };
+try { Object.assign(COLORS, JSON.parse(localStorage.getItem(COLOR_KEY) || '{}')); } catch (e) {}
 function makeHand(side) {
   return { side, key: side < 0 ? 'L' : 'R', grounded: false, anchor: new THREE.Vector3(),
            target: new THREE.Vector3(), ray: null, grip: null, source: null };
 }
 const hands = [makeHand(-1), makeHand(1)];
 
-let monkey = null;
-const handTurn = {};   // turns the controller's pose into the monkey's hand pose, per side
-statusEl.textContent = 'Loading your monkey…';
-loadMonkey('models/monkey.glb').then(m => {
-  monkey = m;
-  m.setColors(COLORS.fur, COLORS.face);
+let player = null;
+const handTurn = {};   // turns the controller's pose into the character's hand pose, per side
+statusEl.textContent = STALKER ? 'Waking the Stalker…' : 'Loading your monkey…';
+(STALKER ? loadStalker('models/stalker.glb') : loadMonkey('models/monkey.glb')).then(m => {
+  player = m;
+  m.setColors(COLORS[KA], COLORS[KB]);
   m.setSmooth(COLORS.smooth);
   m.showHead(false);   // your own head stays out of your eyes; the mirror shows it
   // a controller's ray points along your fist with its top at your thumb, so turn the
@@ -151,14 +195,52 @@ loadMonkey('models/monkey.glb').then(m => {
     handTurn[h.key] = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -h.side * Math.PI / 2)
       .multiply(m.arms[h.key].handQ);
   }
-  // on desktop, sit the eyes at the height where the monkey's fists rest on the ground
+  // on desktop, sit the eyes at the height where the fists rest on the ground
   deskEye = m.rest.eyes.y - new THREE.Box3().setFromObject(m.model).min.y;
   if (!renderer.xr.isPresenting) camera.position.y = deskEye;
   scene.add(m.root);
   statusEl.textContent = navigator.xr ? 'WebXR found. Put on your headset and press Enter VR.' : 'No WebXR here: desktop preview mode.';
 }).catch(err => {
-  statusEl.textContent = 'Your monkey did not load: ' + (err && err.message ? err.message : String(err));
+  statusEl.textContent = (STALKER ? 'The Stalker' : 'Your monkey') + ' did not load: ' + (err && err.message ? err.message : String(err));
 });
+
+// ---------- Survivors to hunt (Stalker only): bots.js, torn apart by monster.js and gore.js ----------
+const threat = new THREE.Vector3();     // the Stalker's head: survivors run from it
+const world = {
+  scene, sfx, colliders, bots: [], pieces: [], blood: null, half: PLATE / 2,
+  stats: { limbs: 0, splits: 0, punches: 0 },
+  groundAt: (x, z) => (Math.abs(x) < PLATE / 2 && Math.abs(z) < PLATE / 2 ? GROUND_Y : -Infinity),
+  // a random free spot on the plate, well away from the Stalker
+  spot(away = threat) {
+    for (let i = 0; i < 60; i++) {
+      const x = (Math.random() * 2 - 1) * (PLATE / 2 - 4), z = (Math.random() * 2 - 1) * (PLATE / 2 - 4);
+      if (colliders.some(k => Math.hypot(x - k.x, z - k.z) < k.r + 0.8)) continue;
+      if (Math.hypot(x - away.x, z - away.z) < 12) continue;
+      return new THREE.Vector3(x, 0, z);
+    }
+    return new THREE.Vector3(PLATE / 2 - 6, 0, PLATE / 2 - 6);
+  },
+};
+let monster = null;
+if (STALKER) {
+  world.blood = new Blood(scene);
+  monster = new Monster(world);
+  monkeyMaker('models/monkey.glb').then(make => {
+    for (let i = 0; i < BOTS; i++) world.bots.push(new Survivor(make(), world));
+    scoreEl.hidden = false;
+  }).catch(err => {
+    statusEl.textContent = 'The survivors did not load: ' + (err && err.message ? err.message : String(err));
+  });
+}
+// what the Stalker's hands do (monster.js): one per hand, fed from the controllers or the keys
+const mh = hands.map(h => ({
+  key: h.key, side: h.side, pos: new THREE.Vector3(), last: new THREE.Vector3(), vel: new THREE.Vector3(), seen: false,
+  grip: false, wasGrip: false, hold: null, reach: 0.2, sticky: false, canPunch: false,
+  haptic: (strength, ms) => {
+    const a = h.source && h.source.gamepad && h.source.gamepad.hapticActuators && h.source.gamepad.hapticActuators[0];
+    try { if (a) a.pulse(strength, ms); } catch (e) {}
+  },
+}));
 
 // ---------- Face animation: talking, blinking, eye wander ----------
 let analyser = null, micData = null, mouthOpen = 0;
@@ -184,12 +266,13 @@ function micLevel() {
   return Math.min(1, Math.max(0, (rms - 0.02) * 9)); // ignore room noise floor
 }
 function animateFace(dt, now) {
-  if (!monkey) return;
-  // talking: mic volume, or hold T on desktop to fake it
+  if (!player) return;
+  // talking: mic volume, or hold T on desktop to fake it. The monkey's mouth moves; the Stalker's eyes flare.
   let target = micLevel();
   if (keys.KeyT) target = Math.max(target, 0.45 + 0.45 * Math.sin(now * 22) * Math.sin(now * 7));
   mouthOpen += (target - mouthOpen) * Math.min(1, dt * 18);
-  monkey.mouth(mouthOpen);
+  player.mouth(mouthOpen);
+  if (player.setGlow) player.setGlow(mouthOpen);
   // blinking
   nextBlink -= dt;
   if (nextBlink <= 0) { blinkT = 0.14; nextBlink = 2 + Math.random() * 4; }
@@ -199,7 +282,7 @@ function animateFace(dt, now) {
   nextLook -= dt;
   if (nextLook <= 0) { lookTarget.set((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.4); nextLook = 0.8 + Math.random() * 2.5; }
   lookNow.lerp(lookTarget, Math.min(1, dt * 10));
-  monkey.eyesLook(lookNow.x, lookNow.y, blink);
+  player.eyesLook(lookNow.x, lookNow.y, blink);
 }
 
 // ---------- Mirror (near spawn, facing it) ----------
@@ -212,12 +295,12 @@ scene.add(mirror);
 // show the head only while the mirror renders its reflection
 const mirrorRender = mirror.onBeforeRender;
 mirror.onBeforeRender = function (...args) {
-  monkey?.showHead(true);
+  player?.showHead(true);
   mirrorRender.apply(this, args);
-  monkey?.showHead(false);
+  player?.showHead(false);
 };
 // wooden frame
-const frameMat = new THREE.MeshStandardMaterial({ color: 0x7a4a24, roughness: 0.7 });
+const frameMat = new THREE.MeshStandardMaterial({ color: STALKER ? 0x3b2c33 : 0x7a4a24, roughness: 0.7 });
 const fT = 0.12;
 for (const [w, h, x, y] of [
   [MIRROR_W + fT * 2, fT, 0, MIRROR_H + 0.1 + fT / 2],
@@ -229,6 +312,7 @@ for (const [w, h, x, y] of [
 }
 const back = new THREE.Mesh(new THREE.BoxGeometry(MIRROR_W + fT * 2, MIRROR_H + fT * 2, 0.04), frameMat);
 back.position.set(0, MIRROR_H / 2 + 0.1, -4.1); back.castShadow = true; scene.add(back);
+colliders.push({ x: 0, z: -4.05, r: 0.3, h: 3 }, { x: -1, z: -4.05, r: 0.3, h: 3 }, { x: 1, z: -4.05, r: 0.3, h: 3 });
 
 // ---------- XR controllers ----------
 // grip space: the centre of your fist (moves the hand); ray space: where the controller points (turns it)
@@ -243,7 +327,7 @@ for (let i = 0; i < 2; i++) {
   }));
   tracked.add(ray, grip);
 }
-// your eyes go to the monkey's eye height, so the ground sits about at your knees and you
+// your eyes go to the character's eye height, so the ground sits about at your knees and you
 // swing your arms down to it instead of bending to the floor. Click a thumbstick to measure again.
 let stickWasDown = false;
 function updateHeight() {
@@ -266,32 +350,54 @@ function fingerCurl(h) {
 }
 const vrBtn = VRButton.createButton(renderer);
 document.body.appendChild(vrBtn);
-// entering VR is a user gesture: start the mic then if permission was already given
+// entering VR is a user gesture: start the sounds, and the mic if permission was already given
 vrBtn.addEventListener('click', async () => {
+  startAudio();
   try { if ((await navigator.permissions.query({ name: 'microphone' })).state === 'granted') startMic(); } catch (e) {}
 });
-micBtn.addEventListener('click', startMic);
+micBtn.addEventListener('click', () => { startAudio(); startMic(); });
 
 // colour pickers
-furInput.value = COLORS.fur; faceInput.value = COLORS.face;
-function saveColors() { try { localStorage.setItem('monkeyColors', JSON.stringify(COLORS)); } catch (e) {} }
-furInput.addEventListener('input', () => { COLORS.fur = furInput.value; monkey?.setColors(COLORS.fur, null); saveColors(); });
-faceInput.addEventListener('input', () => { COLORS.face = faceInput.value; monkey?.setColors(null, COLORS.face); saveColors(); });
+colorA.value = COLORS[KA]; colorB.value = COLORS[KB];
+function saveColors() { try { localStorage.setItem(COLOR_KEY, JSON.stringify(COLORS)); } catch (e) {} }
+colorA.addEventListener('input', () => { COLORS[KA] = colorA.value; player?.setColors(COLORS[KA], null); saveColors(); });
+colorB.addEventListener('input', () => { COLORS[KB] = colorB.value; player?.setColors(null, COLORS[KB]); saveColors(); });
 // faceted (like the sketch) or smooth shading
 const smoothInput = document.getElementById('smooth');
 smoothInput.checked = !!COLORS.smooth;
 smoothInput.addEventListener('change', () => {
   COLORS.smooth = smoothInput.checked;
-  monkey?.setSmooth(COLORS.smooth);
+  player?.setSmooth(COLORS.smooth);
   saveColors();
 });
 
 // ---------- Desktop preview controls ----------
-const keys = {}; let yaw = 0, pitch = -0.25, dragging = false;
-addEventListener('keydown', e => keys[e.code] = true);
+const keys = {}; let yaw = 0, pitch = STALKER ? -0.3 : -0.25, dragging = false;
+let downX = 0, downY = 0, downT = 0;
+const desk = { punch: null, nextPunch: 'R', reach: 0 };   // the Stalker's desktop punches and reach-out
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  startAudio();
+  if (!STALKER || e.repeat || renderer.xr.isPresenting) return;
+  if (e.code === 'KeyR') monster.ripHeld(mh[1], camRight);
+  if (e.code === 'KeyF') monster.splitHeld(mh[1]);
+});
 addEventListener('keyup', e => keys[e.code] = false);
-renderer.domElement.addEventListener('pointerdown', () => dragging = true);
-addEventListener('pointerup', () => dragging = false);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+renderer.domElement.addEventListener('pointerdown', e => {
+  dragging = true; downX = e.clientX; downY = e.clientY; downT = performance.now();
+  startAudio();
+});
+addEventListener('pointerup', e => {
+  // a click (no drag) punches, with alternate fists
+  if (dragging && STALKER && Math.hypot(e.clientX - downX, e.clientY - downY) < 6 && performance.now() - downT < 400 && !desk.punch) {
+    let key = desk.nextPunch;
+    if (mh[key === 'L' ? 0 : 1].hold) key = key === 'L' ? 'R' : 'L';
+    desk.punch = { key, t: 0 };
+    desk.nextPunch = key === 'L' ? 'R' : 'L';
+  }
+  dragging = false;
+});
 addEventListener('pointermove', e => {
   if (!dragging) return;
   yaw -= e.movementX * 0.005;
@@ -301,11 +407,38 @@ addEventListener('pointermove', e => {
 // ---------- Locomotion state ----------
 const vel = new THREE.Vector3();
 const history = [];                       // recent rig velocities while grounded
-const tmp = new THREE.Vector3(), head = new THREE.Vector3(), prevRig = new THREE.Vector3();
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), head = new THREE.Vector3(), prevRig = new THREE.Vector3();
+const chest = new THREE.Vector3(), rigVel = new THREE.Vector3(), raw = new THREE.Vector3();
 const headQ = new THREE.Quaternion(), handQ = new THREE.Quaternion(), fist = new THREE.Vector3();
+const camPos = new THREE.Vector3(), camFwd = new THREE.Vector3(), camRight = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 let walkPhase = 0;
 
 function respawn() { rig.position.set(0, 0, 0); vel.set(0, 0, 0); hands.forEach(h => h.grounded = false); }
+
+// Desktop Stalker: hold E and the right hand reaches out in front to grab and carry;
+// a click shoots a fist out and back. at: the fist's knuckle-walk spot, moved here.
+function deskHand(h, m, at, dt) {
+  if (h.key === 'R') {
+    desk.reach += ((keys.KeyE ? 1 : 0) - desk.reach) * Math.min(1, dt * 12);
+    if (desk.reach > 0.01) {
+      tmp2.copy(camPos).addScaledVector(camFwd, 1.2).addScaledVector(UP, -0.2).addScaledVector(camRight, 0.25);
+      at.lerp(tmp2, desk.reach);
+    }
+    m.grip = !!keys.KeyE && desk.reach > 0.8;
+  } else m.grip = false;
+  m.sticky = true;
+  m.reach = 0.55;
+  m.canPunch = false;
+  const p = desk.punch;
+  if (p && p.key === h.key) {
+    p.t += dt / 0.34;
+    tmp2.copy(camPos).addScaledVector(camFwd, 1.75).addScaledVector(UP, -0.3).addScaledVector(camRight, h.side * 0.22);
+    at.lerp(tmp2, Math.sin(Math.PI * Math.min(1, p.t)));
+    m.canPunch = p.t < 0.55;
+    if (p.t >= 1) desk.punch = null;
+  }
+}
 
 function step(dt) {
   camera.getWorldPosition(head);
@@ -317,26 +450,31 @@ function step(dt) {
     // desktop movement
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
     const dir = new THREE.Vector3((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), 0, (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0));
-    if (dir.lengthSq()) { dir.normalize().applyEuler(new THREE.Euler(0, yaw, 0)); walkPhase += dt * 8; }
-    rig.position.addScaledVector(dir, 3 * dt);
-    if (keys.Space && rig.position.y <= GROUND_Y + 0.001) vel.y = 4;
+    if (dir.lengthSq()) { dir.normalize().applyEuler(new THREE.Euler(0, yaw, 0)); walkPhase += dt * (STALKER ? 6.5 : 8); }
+    rig.position.addScaledVector(dir, T.walk * dt);
+    if (keys.Space && rig.position.y <= GROUND_Y + 0.001) vel.y = T.hop;
   }
 
   for (const h of hands) {
     if (!vr || !h.grip) { h.grounded = false; continue; }
     h.grip.getWorldPosition(h.target);
+    if (T.armScale !== 1) {
+      // long arms: the hand's offset from your chest is scaled up, so a hanging arm reaches the ground
+      chest.copy(head); chest.y -= 0.3;
+      h.target.sub(chest).multiplyScalar(T.armScale).add(chest);
+    }
     // keep the hand within arm's reach of the head
     tmp.subVectors(h.target, head);
-    if (tmp.length() > MAX_ARM) h.target.copy(head).addScaledVector(tmp.normalize(), MAX_ARM);
+    if (tmp.length() > T.maxArm) h.target.copy(head).addScaledVector(tmp.normalize(), T.maxArm);
 
-    const floor = GROUND_Y + HAND_R;
+    const floor = GROUND_Y + T.handR;
     if (!h.grounded && h.target.y < floor) {
       h.grounded = true;
       h.anchor.set(h.target.x, floor, h.target.z);  // hand sticks where it touched
     }
     if (h.grounded) {
       // lifting the hand away (or stretching too far) releases the grip
-      if (h.target.y > floor + 0.01 || h.target.distanceTo(h.anchor) > 0.6) { h.grounded = false; continue; }
+      if (h.target.y > floor + 0.01 || h.target.distanceTo(h.anchor) > 0.6 * T.armScale) { h.grounded = false; continue; }
       push.add(tmp.subVectors(h.anchor, h.target)); // move body opposite to the hand
       contacts++;
     }
@@ -350,7 +488,7 @@ function step(dt) {
   } else {
     if (history.length) {                     // just let go: fling!
       const v = history.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(history.length);
-      vel.copy(v.multiplyScalar(JUMP_MULT)).clampLength(0, MAX_SPEED);
+      vel.copy(v.multiplyScalar(T.jumpMult)).clampLength(0, T.maxSpeed);
       history.length = 0;
     }
     vel.y += GRAVITY * dt;
@@ -364,36 +502,84 @@ function step(dt) {
     if (vel.y < 0) vel.y = 0;
     vel.x *= Math.pow(0.02, dt); vel.z *= Math.pow(0.02, dt); // ground friction
   }
+  // trees, pillars and the mirror are solid
+  if (colliders.length) {
+    camera.getWorldPosition(head);
+    tmp.copy(head);
+    tmp.y = rig.position.y;
+    pushOut(tmp, 0.4, vel, colliders);
+    rig.position.x += tmp.x - head.x;
+    rig.position.z += tmp.z - head.z;
+  }
   if (rig.position.y < -25) respawn();      // fell off the edge
 
-  // ---------- visuals: the monkey's eyes sit on your eyes, its fists on your hands ----------
-  if (!monkey) return;
+  // ---------- visuals: the character's eyes sit on your eyes, its fists on your hands ----------
+  if (!player) return;
   camera.getWorldPosition(head);
   camera.getWorldQuaternion(headQ);
-  monkey.followCamera(head, headQ);
-  for (const h of hands) {
+  player.followCamera(head, headQ);
+  if (player.legs) {
+    rigVel.subVectors(rig.position, prevRig).divideScalar(dt);
+    player.stepLegs(dt, onPlate && rig.position.y < GROUND_Y + 0.3 ? GROUND_Y : null, rigVel);
+  }
+  camPos.copy(head);
+  camera.getWorldDirection(camFwd);
+  camRight.crossVectors(camFwd, UP).normalize();
+  for (let i = 0; i < 2; i++) {
+    const h = hands[i], m = mh[i];
     let curl;
     if (vr && h.grip) {
-      monkey.reach(h.key, h.grounded ? h.anchor : h.target, h.ray.getWorldQuaternion(handQ).multiply(handTurn[h.key]));
+      const at = h.grounded ? h.anchor : h.target;
+      player.reach(h.key, at, h.ray.getWorldQuaternion(handQ).multiply(handTurn[h.key]));
       curl = fingerCurl(h);
+      const b = h.source && h.source.gamepad ? h.source.gamepad.buttons : null;
+      m.pos.copy(at);
+      m.grip = !!(b && b[1] && b[1].value > 0.6);
+      m.canPunch = !h.grounded;
+      m.sticky = false;
+      m.reach = 0.2;
     } else {
       // desktop: knuckle-walk swing under the shoulders
       const moving = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD;
       const ph = walkPhase + (h.side > 0 ? Math.PI : 0);
-      tmp.set(0, 0.035 + (moving ? Math.max(0, Math.cos(ph)) * 0.22 : 0), moving ? -Math.sin(ph) * 0.22 : 0)
-        .applyQuaternion(monkey.root.quaternion);
-      monkey.reach(h.key, monkey.restFist(h.key, fist).add(tmp), monkey.restHandQuat(h.key, handQ));
-      const k = keys.KeyG ? 0.1 : 1;
+      tmp.set(0, 0.035 + (moving ? Math.max(0, Math.cos(ph)) * T.stride : 0), moving ? -Math.sin(ph) * T.stride : 0)
+        .applyQuaternion(player.root.quaternion);
+      const at = player.restFist(h.key, fist).add(tmp);
+      if (STALKER && !vr) deskHand(h, m, at, dt);
+      else { m.grip = false; m.canPunch = false; }
+      player.reach(h.key, at, player.restHandQuat(h.key, handQ));
+      m.pos.copy(at);
+      const k = keys.KeyG || (m.grip && !m.hold) ? 0.1 : 1;
       curl = [k, k, k];
     }
-    monkey.grip(h.key, curl[0], curl[1], curl[2]);
+    player.grip(h.key, curl[0], curl[1], curl[2]);
   }
+  if (!monster) return;
+
+  // ---------- the Stalker's hands on the survivors ----------
+  for (const m of mh) {
+    if (m.seen) m.vel.lerp(raw.subVectors(m.pos, m.last).divideScalar(dt), 0.6);
+    m.last.copy(m.pos);
+    m.seen = true;
+    // desktop: letting go of E throws what you hold forward
+    if (!vr && m.hold && !m.grip) m.vel.copy(camFwd).multiplyScalar(9).addScaledVector(UP, 3);
+  }
+  monster.update(dt, mh);
+  threat.copy(head);
+  for (const b of world.bots) b.update(dt, threat);
+  for (let i = world.pieces.length - 1; i >= 0; i--) {
+    const p = world.pieces[i];
+    p.update(dt, world.groundAt(p.body.c.x, p.body.c.z), colliders, world.blood);
+    if (!p.holder && (p.group.position.y < -25 || p.age > 150)) { p.dispose(); world.pieces.splice(i, 1); }
+  }
+  world.blood.update(dt, world.groundAt);
 }
 
 renderer.xr.addEventListener('sessionstart', () => { camera.position.set(0, 0, 0); calibrate = true; respawn(); });
 renderer.xr.addEventListener('sessionend', () => { camera.position.set(0, deskEye, 0); tracked.position.y = 0; respawn(); });
 
 const clock = new THREE.Clock();
+let scoreT = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 1 / 30);
   if (renderer.xr.isPresenting) {
@@ -402,6 +588,17 @@ renderer.setAnimationLoop(() => {
   }
   step(dt);
   animateFace(dt, clock.elapsedTime);
+  // the sun (or moon) and its shadows follow you around the plate
+  camera.getWorldPosition(head);
+  sun.target.position.set(Math.round(head.x), 0, Math.round(head.z));
+  sun.position.copy(sun.target.position).add(SUN_FROM);
+  sun.target.updateMatrixWorld();
+  listen(camera.matrixWorld);
+  if (monster && (scoreT -= dt) <= 0) {
+    scoreT = 0.5;
+    const s = world.stats;
+    scoreEl.textContent = `Split in half: ${s.splits} · Limbs torn off: ${s.limbs} · Punches: ${s.punches}`;
+  }
   renderer.render(scene, camera);
 });
 
@@ -409,6 +606,12 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+
+// ?debug: the game's state on window.game, for poking at it from the browser console
+if (new URLSearchParams(location.search).has('debug')) {
+  window.game = { world, monster, mh, hands, rig, camera, keys, desk, scene, get player() { return player; },
+                  look(y, p) { yaw = y; pitch = p; } };
+}
 }
 </script>
 </body>
